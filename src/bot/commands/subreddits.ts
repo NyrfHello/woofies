@@ -1,0 +1,26 @@
+import {
+  MessageFlags,
+  SlashCommandBuilder,
+  type ChatInputCommandInteraction,
+} from 'discord.js';
+import { config } from '../../config';
+
+/**
+ * /subreddits
+ * Shows which subreddits the bot picks from.
+ * The list comes from the SUBREDDITS value in your .env file.
+ */
+export const subredditsCommand = {
+  data: new SlashCommandBuilder()
+    .setName('subreddits')
+    .setDescription('List the subreddits this bot posts from'),
+
+  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+    const list = config.subreddits.map((name) => `• r/${name}`).join('\n');
+
+    await interaction.reply({
+      content: `**Subreddits I pick from:**\n${list}`,
+      flags: MessageFlags.Ephemeral,
+    });
+  },
+};
