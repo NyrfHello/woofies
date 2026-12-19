@@ -3,10 +3,17 @@ import type {
   SlashCommandBuilder,
   SlashCommandOptionsOnlyBuilder,
 } from 'discord.js';
+import { aboutCommand } from './about';
+import { feedbackCommand } from './feedback';
+import { helpCommand } from './help';
 import { pingCommand } from './ping';
 import { postCommand } from './post';
+import { postIdCommand } from './postid';
+import { previewCommand } from './preview';
 import { randomPostCommand } from './randompost';
+import { sourcesCommand } from './sources';
 import { subredditsCommand } from './subreddits';
+import { testPostCommand } from './testpost';
 
 /**
  * Every command has the same shape:
@@ -28,7 +35,14 @@ export const commands: Command[] = [
   pingCommand,
   postCommand,
   randomPostCommand,
+  postIdCommand,
+  previewCommand,
   subredditsCommand,
+  helpCommand,
+  aboutCommand,
+  sourcesCommand,
+  feedbackCommand,
+  testPostCommand,
 ];
 
 /** Quick lookup: command name -> command. Used when a command is used. */

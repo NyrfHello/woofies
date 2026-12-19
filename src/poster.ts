@@ -90,6 +90,22 @@ export function buildPostMessage(post: RedditPost): PostMessagePayload {
   };
 }
 
+/** Builds a small test card for /testpost. */
+export function buildTestMessage(): PostMessagePayload {
+  const container = new ContainerBuilder().setAccentColor(0xff4500);
+
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      '## Test card\nIf you can see this, the bot can send cards in this channel.'
+    )
+  );
+
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    components: [container],
+  };
+}
+
 /**
  * Fetches a random usable post from one subreddit and remembers it.
  * Returns null if no usable post was found.
@@ -105,6 +121,13 @@ export async function fetchRandomPost(
 
   rememberPost(post.id);
   return post;
+}
+
+/** Fetches a random post without remembering it (used by /preview). */
+export async function previewRandomPost(
+  subreddit: string
+): Promise<RedditPost | null> {
+  return getRandomPost(subreddit, recentPostIds);
 }
 
 /** Fetches a random post from a random configured subreddit. */

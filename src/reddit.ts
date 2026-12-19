@@ -28,6 +28,7 @@ export interface RedditPost {
  * We download recent posts from a subreddit and pick one at random.
  */
 const ARCTIC_SHIFT_URL = 'https://arctic-shift.photon-reddit.com/api/posts/search';
+const ARCTIC_SHIFT_BY_ID_URL = 'https://arctic-shift.photon-reddit.com/api/posts/ids';
 
 /** How many posts to ask for per request (Arctic Shift allows up to 100). */
 const POSTS_PER_REQUEST = 100;
@@ -215,6 +216,20 @@ function toRedditPost(raw: any): RedditPost | null {
     imageUrl,
     upvotes: Number(raw.ups ?? raw.score ?? 0),
   };
+}
+
+/** Fetches one post by its Reddit ID. Returns null if missing or not a still image. */
+export async function getPostById(id: string): Promise<RedditPost | null> {
+  try {
+    const json = await fetchArcticShift(
+      `${ARCTIC_SHIFT_BY_ID_URL}?ids=${encodeURIComponent(id)}`
+    );
+    const raw = Array.isArray(json.data) ? json.data[0] : null;
+    return raw ? toRedditPost(raw) : null;
+  } catch (error) {
+    logger.error('Could not fetch post by id', error);
+    return null;
+  }
 }
 
 /**

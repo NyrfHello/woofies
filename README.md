@@ -13,7 +13,7 @@ Reddit archive API.
 ```
 Bot starts
   └─ logs in to Discord
-       ├─ registers slash commands (/ping, /post, /randompost, /subreddits)
+       ├─ registers slash commands (see /help in Discord)
        └─ starts the cron scheduler
             └─ every 6 hours:
                  1. pick a random subreddit from SUBREDDITS
@@ -46,8 +46,15 @@ src/
     │   ├── index.ts              # List of all commands (add new ones here)
     │   ├── ping.ts               # /ping                     - health check
     │   ├── post.ts               # /post                     - send a post right now
+    │   ├── postid.ts             # /postid <id>              - post a specific image by ID
+    │   ├── preview.ts            # /preview <subreddit>      - preview without posting
     │   ├── randompost.ts         # /randompost <subreddit>   - post from any subreddit
-    │   └── subreddits.ts         # /subreddits               - show configured subreddits
+    │   ├── subreddits.ts         # /subreddits               - list configured subreddits
+    │   ├── help.ts               # /help                     - list all commands
+    │   ├── about.ts              # /about                    - what the bot is
+    │   ├── sources.ts            # /sources                  - where posts come from
+    │   ├── feedback.ts           # /feedback                 - GitHub issues link
+    │   └── testpost.ts           # /testpost                 - admin test card
     └── events/
         └── interactionCreate.ts  # Finds and runs the command that was used
 ```
@@ -88,17 +95,26 @@ Rule of thumb for where to put code:
 
    Type `/ping` in Discord to check that it's online, and `/post` to test a post.
    Use `/randompost subreddit:<name>` to post from any subreddit on the spot.
+   Type `/help` to see every command.
 
 ## Slash commands
 
-All commands work in server channels and in the bot's **direct messages**.
+All commands work in server channels, the bot's **direct messages**, and
+group DMs (with a user install). Use `/help` in Discord for a quick overview.
 
 | Command | What it does |
 | --- | --- |
 | `/ping` | Shows the bot's latency (online check) |
 | `/post` | Sends a random post from a configured subreddit into the current channel or DM |
 | `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Picks randomly from up to 1000 recent posts, no upvote minimum. |
+| `/postid id:<id>` | Sends a specific still-image post by its Reddit ID, e.g. `1yc78t8` |
+| `/preview subreddit:<name>` | Shows a candidate post in an ephemeral reply without posting it |
 | `/subreddits` | Lists the subreddits from `SUBREDDITS` |
+| `/help` | Lists all commands and examples |
+| `/about` | Short description of the bot |
+| `/sources` | Explains the Arctic Shift data source and how posts are picked |
+| `/feedback` | Provides a link to the GitHub issues page |
+| `/testpost` | Checks channel permissions and sends a test card (server admins only when used in a server) |
 
 ## Install to your account (user install)
 
