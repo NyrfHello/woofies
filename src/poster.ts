@@ -9,7 +9,7 @@ import {
   type SendableChannels,
 } from 'discord.js';
 import { config } from './config';
-import { buildGifAttachment, buildVideoAttachment } from './media';
+import { buildGifAttachment } from './media';
 import { getRandomPost, type RedditPost } from './reddit';
 
 /**
@@ -41,9 +41,9 @@ function rememberPost(postId: string): void {
  * What gets sent to Discord for a post.
  *
  * This uses Discord's "Components V2" message format instead of a normal
- * embed, because normal embeds cannot play videos. A Container with an
- * accent color gives us the Reddit-orange stripe around the card, and a
- * Media Gallery shows images, animated GIFs, and videos inside the card.
+ * embed, because normal embeds cannot animate GIFs reliably. A Container
+ * with an accent color gives us the Reddit-orange stripe around the card,
+ * and a Media Gallery shows images and animated GIFs inside the card.
  */
 export interface PostMessagePayload {
   flags: MessageFlags.IsComponentsV2;
@@ -92,25 +92,12 @@ function buildPostCard(
  * - GIFs: downloaded and attached so Discord animates them reliably.
  *   If the original GIF can't be downloaded (for example it was removed
  *   or is too slow), the card shows Reddit's static preview picture instead.
- * - Videos: downloaded, given their sound with ffmpeg, and attached as an
- *   MP4 so they play right inside the card. If a video can't be downloaded
- *   (or is too big), the card shows the preview picture instead.
  */
 export async function buildPostMessage(post: RedditPost): Promise<PostMessagePayload> {
   const files: AttachmentBuilder[] = [];
   let mediaUrl: string | null = post.imageUrl;
 
-  if (post.kind === 'video') {
-    const videoFile = await buildVideoAttachment(post);
-
-    if (videoFile) {
-      files.push(videoFile);
-      mediaUrl = `attachment://${videoFile.name}`;
-    } else {
-      // Fall back to the preview picture in the card.
-      mediaUrl = post.previewUrl ?? post.imageUrl;
-    }
-  } else if (post.kind === 'gif') {
+  if (post.kind === 'gif') {
     const gifFile = await buildGifAttachment(post);
 
     if (gifFile) {

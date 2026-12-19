@@ -18,12 +18,12 @@ Bot starts
             └─ every 6 hours:
                  1. pick a random subreddit from SUBREDDITS
                  2. download its latest 100 posts from the Arctic Shift API
-                 3. keep only posts with 100+ upvotes, an image/GIF/video,
-                    and not already posted; pick a random upvote tier
-                    (10000, 7500, 5000, 2500, or 1000) and fall back to
-                    100+ if no post fits that tier
+                 3. keep only posts with 100+ upvotes, an image or GIF,
+                    and not already posted; try upvote tiers from 10000
+                    down to 7500, 5000, 2500, then 1000, and fall back
+                    to 100+ if no tier matches
                  4. pick one at random, build a Components V2 card (plus the
-                    GIF/video file for GIF and video posts), and send it to
+                    GIF file for GIF posts), and send it to
                     DISCORD_CHANNEL_ID
 ```
 
@@ -36,7 +36,7 @@ src/
 ├── index.ts                      # Entry point: starts the bot
 ├── config.ts                     # Reads .env and exports one config object
 ├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
-├── media.ts                      # Downloads GIFs/videos, shrinks GIFs and adds sound (optional ffmpeg)
+├── media.ts                      # Downloads and shrinks GIFs (optional ffmpeg)
 ├── poster.ts                     # Builds the Components V2 post card and sends it to a channel
 ├── scheduler.ts                  # Runs poster.ts on a cron schedule
 ├── utils/
@@ -102,7 +102,7 @@ All commands work in server channels and in the bot's **direct messages**.
 | --- | --- |
 | `/ping` | Shows the bot's latency (online check) |
 | `/post` | Sends a random post from a configured subreddit into the current channel or DM |
-| `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Picks a random upvote tier from 10000 down to 1000, falling back to 100+ if no post fits. |
+| `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Tries 10000, 7500, 5000, 2500, then 1000+ upvotes, falling back to 100+. |
 | `/subreddits` | Lists the subreddits from `SUBREDDITS` |
 
 ## Install to your account (user install)
@@ -153,11 +153,11 @@ Cron examples (test them at https://crontab.guru):
 - `0 9,13,17,21 * * *` -> 4 fixed times per day
 - `0 12 * * *` -> once a day at noon
 
-## Images, GIFs, and videos
+## Images and GIFs
 
 Posts use Discord's **Components V2** cards (a container with the Reddit-orange
-stripe and a media gallery) instead of a normal embed. Normal embeds cannot play
-videos, so a media gallery is what lets GIFs and videos run right inside the card.
+stripe and a media gallery) instead of a normal embed. Normal embeds cannot
+animate GIFs reliably, so a media gallery is what lets them run inside the card.
 
 - **Images** are shown in the card's media gallery.
 - **GIFs** are downloaded and attached to the message, so Discord animates them
@@ -165,16 +165,12 @@ videos, so a media gallery is what lets GIFs and videos run right inside the car
   with `ffmpeg` first. If the GIF file is missing (404), slow, or still too big,
   the card uses Reddit's static preview picture so it never shows a broken media
   link.
-- **Videos** (Reddit's `v.redd.it` posts) are downloaded and attached as an MP4,
-  so Discord plays them right inside the card. Reddit keeps video sound in a
-  separate file, so the bot also downloads the audio and joins it using `ffmpeg`
-  when ffmpeg is installed on the machine running the bot. Without ffmpeg the
-  video is still sent, just silent.
+- **Videos are not posted.** Only image and GIF posts are used.
 - Attachments are limited to **8 MB** (Discord's normal upload limit is 10 MB).
-  If a GIF is still too big after shrinking, or a video is bigger than 8 MB, the
-  card falls back to the preview image, with the title still linking to Reddit.
+  If a GIF is still too big after shrinking, the card falls back to the preview
+  image, with the title still linking to Reddit.
 
-Install ffmpeg for sound and GIF shrinking:
+Install ffmpeg for GIF shrinking:
 
 ```bash
 # Debian/Ubuntu
@@ -205,12 +201,13 @@ Things to know:
 
 - Posts usually appear in the archive within minutes, but scores can lag.
 - Very new subreddits or private/banned subreddits may return nothing.
-- Only posts with an image, GIF, or video, at least 100 upvotes, and not sent
-  recently can be posted. Each search picks a random upvote tier from `10000`,
-  `7500`, `5000`, `2500`, or `1000`; if no post fits that tier, it falls back
-  to 100+ posts. That means small or very new subreddits may return nothing;
-  the tiers and fallback are `UPVOTE_TIERS` and `MIN_UPVOTES` in
-  `src/reddit.ts` if you want to change them.
+- Only posts with an image or GIF, at least 100 upvotes, and not sent
+  recently can be posted. Each search tries upvote tiers from highest to
+  lowest (`10000`, `7500`, `5000`, `2500`, then `1000`) and uses the first
+  one that has matching posts; if none do, it falls back to 100+ posts.
+  That means small or very new subreddits may return nothing; the tiers and
+  fallback are `UPVOTE_TIERS` and `MIN_UPVOTES` in `src/reddit.ts` if you
+  want to change them.
 - If the archive is down, the bot retries 3 times and logs an error; the next
   scheduled run will try again.
 
@@ -219,5 +216,5 @@ Things to know:
 - Save the "already posted" IDs to a file or database (right now they reset on restart)
 - Add `/subreddits add` / `remove` (needs a place to store the list, e.g. JSON file)
 - Keep subreddit names in a config file instead of `.env`
-- Support Reddit gallery posts (currently only single image/GIF/video posts)
+- Support Reddit gallery posts (currently only single image/GIF posts)
 - Persistent scheduler (right now, if the bot restarts, the next cron tick may be delayed)

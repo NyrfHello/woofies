@@ -53,7 +53,7 @@ export const randomPostCommand = {
 
     if (!post) {
       await interaction.editReply(
-        `Could not find a post in r/${subreddit} with an image, GIF, or video and 100+ upvotes. Try again or pick another subreddit.`
+        `Could not find a post in r/${subreddit} with an image or GIF and 100+ upvotes. Try again or pick another subreddit.`
       );
       return;
     }
