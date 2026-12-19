@@ -5,29 +5,14 @@ import { config } from '../config';
 /**
  * Tells Discord about our slash commands.
  *
- * Global commands are ALWAYS registered, because commands in direct
- * messages and user-installed apps only work when they are global.
+ * Commands are registered globally because commands in direct messages
+ * and user-installed apps only work when they are global. Do not also
+ * register copies in a server, or Discord shows every command twice.
  * Global commands can take up to about an hour to show up after changes.
- *
- * If DISCORD_GUILD_ID is set, we also register copies in that server so
- * they update instantly while developing.
  */
 export async function registerCommands(client: Client<true>): Promise<void> {
   const body = commands.map((command) => command.data.toJSON());
   const rest = new REST().setToken(config.token);
 
   await rest.put(Routes.applicationCommands(client.user.id), { body });
-
-  if (config.guildId) {
-    // Server-scoped commands don't accept the DM/private-channel settings,
-    // so remove those fields from the instant server copies.
-    const guildBody = body.map((command) => {
-      const { contexts, integration_types, ...guildCommand } = command;
-      return guildCommand;
-    });
-
-    await rest.put(Routes.applicationGuildCommands(client.user.id, config.guildId), {
-      body: guildBody,
-    });
-  }
 }

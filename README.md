@@ -75,14 +75,11 @@ Rule of thumb for where to put code:
    ```bash
    npm install
    cp .env.example .env
-   # Edit .env: fill in DISCORD_TOKEN, DISCORD_CHANNEL_ID and (optionally) DISCORD_GUILD_ID
+   # Edit .env: fill in DISCORD_TOKEN and DISCORD_CHANNEL_ID
    ```
 
    - `DISCORD_CHANNEL_ID`: right-click a channel in Discord -> Copy Channel ID
      (enable Developer Mode in Discord settings to see this option).
-   - `DISCORD_GUILD_ID`: your server ID. Commands are always registered globally
-     (needed for DMs; can take up to an hour to appear). Setting this also
-     registers them instantly in that server for testing.
 
 3. **Run it**
 
@@ -134,8 +131,8 @@ Safety → Allow direct messages from server members**, and make sure the app
 is installed either to your server or to your account.
 
 Note: global commands can take up to an hour to appear after changes (Discord
-limitation). Server copies appear instantly when `DISCORD_GUILD_ID` is set.
-Scheduled posts from `POST_CRON` still go to `DISCORD_CHANNEL_ID`, not to DMs.
+limitation). Scheduled posts from `POST_CRON` still go to `DISCORD_CHANNEL_ID`,
+not to DMs.
 
 ## Configuration (`.env`)
 
@@ -143,7 +140,6 @@ Scheduled posts from `POST_CRON` still go to `DISCORD_CHANNEL_ID`, not to DMs.
 | --------------------- | -------- | ------------------------------------------------------------------ |
 | `DISCORD_TOKEN`       | yes      | Bot token                                                          |
 | `DISCORD_CHANNEL_ID`  | yes      | Channel where scheduled posts are sent                             |
-| `DISCORD_GUILD_ID`    | no       | Server ID for instant command registration (dev only)              |
 | `SUBREDDITS`          | no       | Comma-separated list, e.g. `antimeme,memes,meirl`                  |
 | `POST_CRON`           | no       | Cron schedule, default `0 */6 * * *` (every 6 hours)               |
 

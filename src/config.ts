@@ -41,7 +41,6 @@ function parseSubreddits(value: string | undefined): string[] {
 export const config = {
   token: requireEnv('DISCORD_TOKEN'),
   channelId: requireEnv('DISCORD_CHANNEL_ID'),
-  guildId: process.env.DISCORD_GUILD_ID?.trim() || null,
   subreddits: parseSubreddits(process.env.SUBREDDITS),
   postCron: process.env.POST_CRON?.trim() || '0 */6 * * *',
 };
