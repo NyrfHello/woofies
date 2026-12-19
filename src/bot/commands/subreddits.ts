@@ -1,4 +1,6 @@
 import {
+  ApplicationIntegrationType,
+  InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
@@ -13,7 +15,16 @@ import { config } from '../../config';
 export const subredditsCommand = {
   data: new SlashCommandBuilder()
     .setName('subreddits')
-    .setDescription('List the subreddits this bot posts from'),
+    .setDescription('List the subreddits this bot posts from')
+    .setIntegrationTypes(
+      ApplicationIntegrationType.GuildInstall,
+      ApplicationIntegrationType.UserInstall
+    )
+    .setContexts(
+      InteractionContextType.Guild,
+      InteractionContextType.BotDM,
+      InteractionContextType.PrivateChannel
+    ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     const list = config.subreddits.map((name) => `• r/${name}`).join('\n');

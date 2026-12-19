@@ -1,5 +1,6 @@
 import {
-  MessageFlags,
+  ApplicationIntegrationType,
+  InteractionContextType,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
@@ -7,12 +8,22 @@ import { fetchRandomPost, buildPostEmbed } from '../../poster';
 
 /**
  * /randompost <subreddit>
- * Sends a random post from ANY subreddit, in any channel the bot can post in.
+ * Sends a random post from ANY subreddit, in any server channel or DM
+ * where the app can be used.
  */
 export const randomPostCommand = {
   data: new SlashCommandBuilder()
     .setName('randompost')
     .setDescription('Send a random post from any subreddit')
+    .setIntegrationTypes(
+      ApplicationIntegrationType.GuildInstall,
+      ApplicationIntegrationType.UserInstall
+    )
+    .setContexts(
+      InteractionContextType.Guild,
+      InteractionContextType.BotDM,
+      InteractionContextType.PrivateChannel
+    )
     .addStringOption((option) =>
       option
         .setName('subreddit')
@@ -21,7 +32,8 @@ export const randomPostCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    // Not ephemeral, so everyone in the chat can see the reply.
+    await interaction.deferReply();
 
     // Accept both "antimeme" and "r/antimeme"
     const subreddit = interaction.options
@@ -37,27 +49,20 @@ export const randomPostCommand = {
       return;
     }
 
-    const channel = interaction.channel;
-
-    if (!channel || !channel.isSendable()) {
-      await interaction.editReply('I can only post in a normal text channel.');
-      return;
-    }
-
-    // Fetch a post from the requested subreddit.
     const post = await fetchRandomPost(subreddit);
 
     if (!post) {
       await interaction.editReply(
-        `Could not find a usable image post in r/${subreddit}. Try again in a moment.`
+        `Could not find a post in r/${subreddit} with an image and 100+ upvotes. Try again or pick another subreddit.`
       );
       return;
     }
 
-    await channel.send({ embeds: [buildPostEmbed(post)] });
-
+    // Reply through the interaction so it works in servers, bot DMs, and
+    // group DMs even when the app is installed to a user account.
     await interaction.editReply(
       `Posted **${post.title}** from r/${post.subreddit}.`
     );
+    await interaction.followUp({ embeds: [buildPostEmbed(post)] });
   },
 };

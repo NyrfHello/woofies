@@ -1,4 +1,4 @@
-import { Client, EmbedBuilder } from 'discord.js';
+import { Client, EmbedBuilder, type SendableChannels } from 'discord.js';
 import { config } from './config';
 import { getRandomPost, type RedditPost } from './reddit';
 import { logger } from './utils/logger';
@@ -65,9 +65,33 @@ export async function fetchRandomPost(
   return post;
 }
 
+/** Fetches a random post from a random configured subreddit. */
+export async function fetchConfiguredRandomPost(): Promise<RedditPost | null> {
+  return fetchRandomPost(pickRandom(config.subreddits));
+}
+
+/**
+ * Sends a random post from a random configured subreddit to any
+ * channel-like destination (server channel or a DM).
+ */
+export async function sendRandomPostToChannel(
+  channel: SendableChannels
+): Promise<RedditPost | null> {
+  const post = await fetchConfiguredRandomPost();
+
+  if (!post) {
+    return null;
+  }
+
+  await channel.send({ embeds: [buildPostEmbed(post)] });
+  logger.info(`Sent post ${post.id} from r/${post.subreddit} to channel ${channel.id}`);
+
+  return post;
+}
+
 /**
  * Fetches a random post from a random configured subreddit
- * and sends it to a Discord channel as an embed card.
+ * and sends it to the scheduled-posts channel.
  */
 export async function sendRandomPost(
   client: Client,
@@ -79,15 +103,5 @@ export async function sendRandomPost(
     throw new Error(`Channel ${channelId} was not found or cannot receive messages`);
   }
 
-  const subreddit = pickRandom(config.subreddits);
-  const post = await fetchRandomPost(subreddit);
-
-  if (!post) {
-    return null;
-  }
-
-  await channel.send({ embeds: [buildPostEmbed(post)] });
-  logger.info(`Sent post ${post.id} from r/${post.subreddit} to channel ${channelId}`);
-
-  return post;
+  return sendRandomPostToChannel(channel);
 }

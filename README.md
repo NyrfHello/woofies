@@ -18,7 +18,8 @@ Bot starts
             └─ every 6 hours:
                  1. pick a random subreddit from SUBREDDITS
                  2. download its latest 100 posts from the Arctic Shift API
-                 3. keep only posts with an image that were not already posted
+                 3. keep only posts with 100+ upvotes, an image, and not
+                    already posted
                  4. pick one at random, build an embed card, and send it
                     to DISCORD_CHANNEL_ID
 ```
@@ -75,9 +76,9 @@ Rule of thumb for where to put code:
 
    - `DISCORD_CHANNEL_ID`: right-click a channel in Discord -> Copy Channel ID
      (enable Developer Mode in Discord settings to see this option).
-   - `DISCORD_GUILD_ID`: your server ID. Setting it makes slash commands appear
-     instantly while developing. Leave it empty for global commands (can take
-     up to an hour).
+   - `DISCORD_GUILD_ID`: your server ID. Commands are always registered globally
+     (needed for DMs; can take up to an hour to appear). Setting this also
+     registers them instantly in that server for testing.
 
 3. **Run it**
 
@@ -91,12 +92,46 @@ Rule of thumb for where to put code:
 
 ## Slash commands
 
+All commands work in server channels and in the bot's **direct messages**.
+
 | Command | What it does |
 | --- | --- |
 | `/ping` | Shows the bot's latency (online check) |
-| `/post` | Sends a random post from a configured subreddit into the current channel |
+| `/post` | Sends a random post from a configured subreddit into the current channel or DM |
 | `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. |
 | `/subreddits` | Lists the subreddits from `SUBREDDITS` |
+
+## Install to your account (user install)
+
+So the app is available everywhere — in your server, the bot's DM, and any
+other DM or group DM — enable **User Install** and add it to your account:
+
+1. In the Developer Portal, open your app → **Installation**
+2. Under **Installation Contexts**, tick both **User Install** and **Guild Install** → **Save Changes**
+3. In Discord, use the **Install Link** shown on that page (or this URL with
+   your app's Application ID):
+   `https://discord.com/oauth2/authorize?client_id=YOUR_APP_ID&integration_type=1&scope=applications.commands`
+4. Choose **Add to my apps**
+5. Restart the bot so it re-registers the commands with the new settings
+
+The app then appears in your apps list and works without being added to each
+server. Replies are sent through the interaction, so commands also work in
+servers where only you have the app installed (you may not have permission to
+send messages there if you can't normally).
+
+## Direct messages
+
+`/post` and `/randompost` work in:
+- the bot's DM (click the bot → **Message**), and
+- any DM or group DM where you have the app installed to your account.
+
+If the bot DM says you can't message it, enable **User Settings → Privacy &
+Safety → Allow direct messages from server members**, and make sure the app
+is installed either to your server or to your account.
+
+Note: global commands can take up to an hour to appear after changes (Discord
+limitation). Server copies appear instantly when `DISCORD_GUILD_ID` is set.
+Scheduled posts from `POST_CRON` still go to `DISCORD_CHANNEL_ID`, not to DMs.
 
 ## Configuration (`.env`)
 
@@ -125,7 +160,10 @@ Things to know:
 
 - Posts usually appear in the archive within minutes, but scores can lag.
 - Very new subreddits or private/banned subreddits may return nothing.
-- Only posts with an image (or a video preview image) can be posted.
+- Only posts with an image (or a video preview image), at least 100 upvotes,
+  and not sent recently can be posted. That means small or very new
+  subreddits may return nothing; the threshold is `MIN_UPVOTES` in
+  `src/reddit.ts` if you want to change it.
 - If the archive is down, the bot retries 3 times and logs an error; the next
   scheduled run will try again.
 

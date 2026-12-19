@@ -1,4 +1,6 @@
 import {
+  ApplicationIntegrationType,
+  InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
@@ -11,7 +13,16 @@ import {
 export const pingCommand = {
   data: new SlashCommandBuilder()
     .setName('ping')
-    .setDescription('Check if the bot is online'),
+    .setDescription('Check if the bot is online')
+    .setIntegrationTypes(
+      ApplicationIntegrationType.GuildInstall,
+      ApplicationIntegrationType.UserInstall
+    )
+    .setContexts(
+      InteractionContextType.Guild,
+      InteractionContextType.BotDM,
+      InteractionContextType.PrivateChannel
+    ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     await interaction.reply({

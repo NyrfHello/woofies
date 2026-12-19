@@ -31,6 +31,9 @@ const ARCTIC_SHIFT_URL = 'https://arctic-shift.photon-reddit.com/api/posts/searc
 /** How many recent posts to download per request (Arctic Shift allows up to 100). */
 const POSTS_PER_REQUEST = 100;
 
+/** Only posts with at least this many upvotes are sent, for better quality. */
+const MIN_UPVOTES = 100;
+
 /** How many times to retry when the archive API has a network problem. */
 const MAX_TRIES = 3;
 
@@ -112,7 +115,8 @@ function toRedditPost(raw: any): RedditPost {
  *
  * How it works:
  *   1. download the latest 100 posts from the subreddit
- *   2. throw away posts without images and posts we already sent
+ *   2. throw away posts with fewer than 100 upvotes, posts without
+ *      images, and posts we already sent
  *   3. pick one of the remaining posts at random
  */
 export async function getRandomPost(
@@ -140,6 +144,7 @@ export async function getRandomPost(
   const candidates = rawPosts
     .map(toRedditPost)
     .filter((post) => {
+      if (post.upvotes < MIN_UPVOTES) return false;
       if (!post.imageUrl) return false;
       if (recentPostIds.has(post.id)) return false;
       return true;
@@ -148,7 +153,8 @@ export async function getRandomPost(
   if (candidates.length === 0) {
     logger.warn(
       `No usable posts in the latest ${rawPosts.length} from r/${subreddit}. ` +
-        'The subreddit may be empty, private, or full of text/video posts.'
+        `Nothing had an image and ${MIN_UPVOTES}+ upvotes, or the subreddit ` +
+        'may be empty, private, or full of text/video posts.'
     );
     return null;
   }
