@@ -44,5 +44,4 @@ export const config = {
   guildId: process.env.DISCORD_GUILD_ID?.trim() || null,
   subreddits: parseSubreddits(process.env.SUBREDDITS),
   postCron: process.env.POST_CRON?.trim() || '0 */6 * * *',
-  allowNsfw: process.env.ALLOW_NSFW === 'true',
 };

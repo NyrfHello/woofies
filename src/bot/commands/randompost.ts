@@ -7,11 +7,7 @@ import { fetchRandomPost, buildPostEmbed } from '../../poster';
 
 /**
  * /randompost <subreddit>
- * Sends a random post from ANY subreddit, including adult (NSFW) ones,
- * in any channel the bot can post in.
- *
- * Note: many subreddits (like r/antimeme) mark posts as NSFW even when
- * the image is just an edited meme, so we don't filter by the NSFW flag here.
+ * Sends a random post from ANY subreddit, in any channel the bot can post in.
  */
 export const randomPostCommand = {
   data: new SlashCommandBuilder()
@@ -48,8 +44,8 @@ export const randomPostCommand = {
       return;
     }
 
-    // Always allow NSFW-flagged posts, in any channel.
-    const post = await fetchRandomPost(subreddit, { allowNsfw: true });
+    // Fetch a post from the requested subreddit.
+    const post = await fetchRandomPost(subreddit);
 
     if (!post) {
       await interaction.editReply(

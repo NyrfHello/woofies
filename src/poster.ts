@@ -48,16 +48,13 @@ export function buildPostEmbed(post: RedditPost): EmbedBuilder {
 /**
  * Fetches a random usable post from one subreddit and remembers it.
  * Returns null if no usable post was found.
- *
- * options.allowNsfw defaults to the ALLOW_NSFW value in .env.
  */
 export async function fetchRandomPost(
-  subreddit: string,
-  options: { allowNsfw?: boolean } = {}
+  subreddit: string
 ): Promise<RedditPost | null> {
   logger.info(`Fetching a random post from r/${subreddit}...`);
 
-  const post = await getRandomPost(subreddit, recentPostIds, options);
+  const post = await getRandomPost(subreddit, recentPostIds);
 
   if (!post) {
     logger.warn(`Could not find a usable post in r/${subreddit}`);

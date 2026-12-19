@@ -1,4 +1,3 @@
-import { config } from './config';
 import { logger } from './utils/logger';
 
 /**
@@ -14,11 +13,28 @@ export interface RedditPost {
   permalink: string;
   imageUrl: string | null;
   upvotes: number;
-  nsfw: boolean;
 }
 
-// Reddit asks API clients to identify themselves.
-// Change the username part to your own Reddit username.
+/*
+ * Where posts come from.
+ *
+ * Reddit's own API now returns 403 to unauthenticated requests from many
+ * servers, and Reddit has stopped handing out new API apps
+ * ("Max clients have been reached").
+ *
+ * Arctic Shift is a free Reddit archive with a public API and no API key:
+ * https://arctic-shift.photon-reddit.com
+ * We download the latest posts from a subreddit and pick one at random.
+ */
+const ARCTIC_SHIFT_URL = 'https://arctic-shift.photon-reddit.com/api/posts/search';
+
+/** How many recent posts to download per request (Arctic Shift allows up to 100). */
+const POSTS_PER_REQUEST = 100;
+
+/** How many times to retry when the archive API has a network problem. */
+const MAX_TRIES = 3;
+
+// Identify the bot to the API. Change the username part if you like.
 const USER_AGENT = 'woofies-discord-bot/1.0 (by /u/your_reddit_name)';
 
 const IMAGE_EXTENSION = /\.(jpg|jpeg|png|gif|webp)(\?.*)?$/i;
@@ -29,28 +45,29 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Calls Reddit's public "random post" endpoint for one subreddit.
- * No login or API key needed.
+ * Downloads the newest posts from one subreddit.
+ * Returns Reddit's raw post objects (same shape as the official API).
  */
-async function fetchRandomFromSubreddit(subreddit: string): Promise<any | null> {
-  const url = `https://www.reddit.com/r/${subreddit}/random.json?limit=1`;
+async function fetchRecentPosts(subreddit: string): Promise<any[]> {
+  const url =
+    `${ARCTIC_SHIFT_URL}?subreddit=${encodeURIComponent(subreddit)}` +
+    `&limit=${POSTS_PER_REQUEST}&sort=desc`;
 
   const response = await fetch(url, {
     headers: { 'User-Agent': USER_AGENT },
   });
 
   if (!response.ok) {
-    throw new Error(`Reddit responded with ${response.status} for r/${subreddit}`);
+    throw new Error(`Arctic Shift responded with ${response.status} for r/${subreddit}`);
   }
 
   const json: any = await response.json();
 
-  // Reddit usually returns an array with one "Listing" object,
-  // but sometimes just the object itself. Handle both.
-  const listing = Array.isArray(json) ? json[0] : json;
-  const post = listing?.data?.children?.[0]?.data;
+  if (json.error) {
+    throw new Error(`Arctic Shift error for r/${subreddit}: ${json.error}`);
+  }
 
-  return post ?? null;
+  return Array.isArray(json.data) ? json.data : [];
 }
 
 /**
@@ -86,7 +103,6 @@ function toRedditPost(raw: any): RedditPost {
     permalink: `https://www.reddit.com${raw.permalink}`,
     imageUrl: findImageUrl(raw),
     upvotes: Number(raw.ups ?? raw.score ?? 0),
-    nsfw: Boolean(raw.over_18),
   };
 }
 
@@ -94,50 +110,49 @@ function toRedditPost(raw: any): RedditPost {
  * Gets one random post from a subreddit that has an image and was
  * not posted recently.
  *
- * Reddit's random endpoint sometimes returns text/video/NSFW posts,
- * so we simply retry a few times until we get something usable.
+ * How it works:
+ *   1. download the latest 100 posts from the subreddit
+ *   2. throw away posts without images and posts we already sent
+ *   3. pick one of the remaining posts at random
  */
 export async function getRandomPost(
   subreddit: string,
-  recentPostIds: Set<string>,
-  options: { allowNsfw?: boolean } = {},
-  maxTries = 5
+  recentPostIds: Set<string>
 ): Promise<RedditPost | null> {
-  // Use the value passed in by the caller, or the .env default (ALLOW_NSFW).
-  const allowNsfw = options.allowNsfw ?? config.allowNsfw;
+  let rawPosts: any[] = [];
 
-  for (let attempt = 1; attempt <= maxTries; attempt++) {
+  for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
     try {
-      const raw = await fetchRandomFromSubreddit(subreddit);
-
-      if (!raw) {
-        continue;
-      }
-
-      const post = toRedditPost(raw);
-
-      if (post.nsfw && !allowNsfw) {
-        logger.warn(`Skipping NSFW post ${post.id} from r/${subreddit}`);
-        continue;
-      }
-
-      if (!post.imageUrl) {
-        logger.warn(`Skipping post ${post.id} from r/${subreddit} (no image)`);
-        continue;
-      }
-
-      if (recentPostIds.has(post.id)) {
-        logger.warn(`Skipping duplicate post ${post.id} from r/${subreddit}`);
-        continue;
-      }
-
-      return post;
+      rawPosts = await fetchRecentPosts(subreddit);
+      break;
     } catch (error) {
-      logger.error(`Attempt ${attempt}/${maxTries} failed for r/${subreddit}`, error);
-      // Small pause before retrying, so we don't hammer Reddit.
+      logger.error(`Attempt ${attempt}/${MAX_TRIES} failed for r/${subreddit}`, error);
+
+      if (attempt === MAX_TRIES) {
+        return null;
+      }
+
+      // Small pause before retrying, so we don't hammer the API.
       await sleep(1000);
     }
   }
 
-  return null;
+  const candidates = rawPosts
+    .map(toRedditPost)
+    .filter((post) => {
+      if (!post.imageUrl) return false;
+      if (recentPostIds.has(post.id)) return false;
+      return true;
+    });
+
+  if (candidates.length === 0) {
+    logger.warn(
+      `No usable posts in the latest ${rawPosts.length} from r/${subreddit}. ` +
+        'The subreddit may be empty, private, or full of text/video posts.'
+    );
+    return null;
+  }
+
+  const randomIndex = Math.floor(Math.random() * candidates.length);
+  return candidates[randomIndex];
 }
