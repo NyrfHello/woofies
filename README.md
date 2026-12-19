@@ -17,7 +17,8 @@ Bot starts
        └─ starts the cron scheduler
             └─ every 6 hours:
                  1. pick a random subreddit from SUBREDDITS
-                 2. download its latest 100 posts from the Arctic Shift API
+                 2. download up to 1000 recent posts (10 pages) from the
+                    Arctic Shift API
                  3. keep only posts with 100+ upvotes, an image or GIF,
                     and not already posted; try upvote tiers from 10000
                     down to 7500, 5000, 2500, then 1000, and fall back
@@ -200,6 +201,9 @@ bot downloads the latest posts from a subreddit and picks one at random.
 Things to know:
 
 - Posts usually appear in the archive within minutes, but scores can lag.
+- The bot looks through up to **1000 recent posts** per subreddit
+  (`MAX_POSTS_TO_SEARCH` in `src/reddit.ts`) so random picks come from a much
+  larger pool than just the newest 100.
 - Very new subreddits or private/banned subreddits may return nothing.
 - Only posts with an image or GIF, at least 100 upvotes, and not sent
   recently can be posted. Each search tries upvote tiers from highest to

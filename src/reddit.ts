@@ -34,9 +34,20 @@ export interface RedditPost {
  * We download the latest posts from a subreddit and pick one at random.
  */
 const ARCTIC_SHIFT_URL = 'https://arctic-shift.photon-reddit.com/api/posts/search';
+const ARCTIC_SHIFT_BY_ID_URL = 'https://arctic-shift.photon-reddit.com/api/posts/ids';
 
-/** How many recent posts to download per request (Arctic Shift allows up to 100). */
+/** How many posts to ask for per request (Arctic Shift allows up to 100). */
 const POSTS_PER_REQUEST = 100;
+
+/** How many recent posts to collect before picking one (10 pages = 1000). */
+const MAX_POSTS_TO_SEARCH = 1000;
+
+/**
+ * Only ask for the fields we need. This makes each request much faster and
+ * smaller. Preview pictures are fetched later, only for the chosen GIF.
+ */
+const SEARCH_FIELDS =
+  'id,title,author,subreddit,url,post_hint,score,created_utc';
 
 /**
  * Upvote tiers, tried from highest to lowest. The bot uses the first tier
@@ -60,30 +71,128 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Calls the archive API, retrying a few times if the network fails. */
+async function fetchArcticShift(url: string): Promise<any> {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: { 'User-Agent': USER_AGENT },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Arctic Shift responded with ${response.status}`);
+      }
+
+      const json: any = await response.json();
+
+      if (json.error) {
+        throw new Error(`Arctic Shift error: ${json.error}`);
+      }
+
+      return json;
+    } catch (error) {
+      lastError = error;
+      logger.error(`Attempt ${attempt}/${MAX_TRIES} failed`, error);
+
+      if (attempt < MAX_TRIES) {
+        // Small pause before retrying, so we don't hammer the API.
+        await sleep(1000);
+      }
+    }
+  }
+
+  throw lastError;
+}
+
 /**
- * Downloads the newest posts from one subreddit.
- * Returns Reddit's raw post objects (same shape as the official API).
+ * Downloads one page of newest posts from a subreddit.
+ * Passing "before" asks for posts older than that timestamp.
+ */
+async function fetchPostPage(
+  subreddit: string,
+  before: number | null
+): Promise<any[]> {
+  let url =
+    `${ARCTIC_SHIFT_URL}?subreddit=${encodeURIComponent(subreddit)}` +
+    `&limit=${POSTS_PER_REQUEST}&sort=desc&fields=${SEARCH_FIELDS}`;
+
+  if (before !== null) {
+    url += `&before=${before}`;
+  }
+
+  const json = await fetchArcticShift(url);
+  return Array.isArray(json.data) ? json.data : [];
+}
+
+/**
+ * Downloads up to 1000 recent posts from one subreddit so the bot has a big
+ * pool to pick from, instead of only the newest 100.
  */
 async function fetchRecentPosts(subreddit: string): Promise<any[]> {
-  const url =
-    `${ARCTIC_SHIFT_URL}?subreddit=${encodeURIComponent(subreddit)}` +
-    `&limit=${POSTS_PER_REQUEST}&sort=desc`;
+  const posts: any[] = [];
+  const seenIds = new Set<string>();
+  let before: number | null = null;
 
-  const response = await fetch(url, {
-    headers: { 'User-Agent': USER_AGENT },
-  });
+  while (posts.length < MAX_POSTS_TO_SEARCH) {
+    let page: any[];
 
-  if (!response.ok) {
-    throw new Error(`Arctic Shift responded with ${response.status}`);
+    try {
+      page = await fetchPostPage(subreddit, before);
+    } catch (error) {
+      // Keep whatever we already got if an older page fails.
+      if (posts.length === 0) {
+        throw error;
+      }
+      break;
+    }
+
+    if (page.length === 0) {
+      break;
+    }
+
+    let added = 0;
+
+    for (const post of page) {
+      const id = String(post.id);
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+      posts.push(post);
+      added++;
+    }
+
+    // Stop if the page added nothing new (avoids repeating forever).
+    if (added === 0) {
+      break;
+    }
+
+    const oldest = Number(page[page.length - 1]?.created_utc);
+    if (!Number.isFinite(oldest)) {
+      break;
+    }
+
+    before = oldest - 1;
+
+    if (page.length < POSTS_PER_REQUEST) {
+      break;
+    }
   }
 
-  const json: any = await response.json();
+  return posts;
+}
 
-  if (json.error) {
-    throw new Error(`Arctic Shift error: ${json.error}`);
+/** Looks up one post to get its preview picture and permalink. */
+async function fetchPostDetails(id: string): Promise<any | null> {
+  try {
+    const json = await fetchArcticShift(
+      `${ARCTIC_SHIFT_BY_ID_URL}?ids=${encodeURIComponent(id)}`
+    );
+    return Array.isArray(json.data) ? json.data[0] ?? null : null;
+  } catch (error) {
+    logger.error('Could not fetch post details', error);
+    return null;
   }
-
-  return Array.isArray(json.data) ? json.data : [];
 }
 
 interface PostMedia {
@@ -145,15 +254,37 @@ function toRedditPost(raw: any): RedditPost | null {
     return null;
   }
 
+  let permalink = `https://www.reddit.com/r/${raw.subreddit}/comments/${raw.id}`;
+
+  if (typeof raw.permalink === 'string') {
+    permalink = raw.permalink.startsWith('http')
+      ? raw.permalink
+      : `https://www.reddit.com${raw.permalink}`;
+  }
+
   return {
     id: String(raw.id),
     title: String(raw.title),
     author: String(raw.author),
     subreddit: String(raw.subreddit),
-    permalink: `https://www.reddit.com${raw.permalink}`,
+    permalink,
     ...media,
     upvotes: Number(raw.ups ?? raw.score ?? 0),
   };
+}
+
+/** GIFs need Reddit's preview URL in case the original file can't be sent. */
+async function addGifPreview(post: RedditPost): Promise<RedditPost> {
+  if (post.kind !== 'gif') {
+    return post;
+  }
+
+  const raw = await fetchPostDetails(post.id);
+  if (!raw) {
+    return post;
+  }
+
+  return toRedditPost(raw) ?? post;
 }
 
 /**
@@ -161,34 +292,25 @@ function toRedditPost(raw: any): RedditPost | null {
  * and was not posted recently.
  *
  * How it works:
- *   1. download the latest 100 posts from the subreddit
+ *   1. download up to 1000 recent posts (10 pages) from the subreddit
  *   2. throw away posts with fewer than 100 upvotes, posts without media,
  *      and posts we already sent
  *   3. try upvote tiers from highest to lowest (10000, 7500, 5000, 2500,
  *      then 1000) and use the first tier that has matching posts
  *   4. if no tier matches, fall back to 100+ posts
- *   5. pick one of the remaining posts at random
+ *   5. pick one of the matching posts at random
  */
 export async function getRandomPost(
   subreddit: string,
   recentPostIds: Set<string>
 ): Promise<RedditPost | null> {
-  let rawPosts: any[] = [];
+  let rawPosts: any[];
 
-  for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
-    try {
-      rawPosts = await fetchRecentPosts(subreddit);
-      break;
-    } catch (error) {
-      logger.error(`Attempt ${attempt}/${MAX_TRIES} failed`, error);
-
-      if (attempt === MAX_TRIES) {
-        return null;
-      }
-
-      // Small pause before retrying, so we don't hammer the API.
-      await sleep(1000);
-    }
+  try {
+    rawPosts = await fetchRecentPosts(subreddit);
+  } catch (error) {
+    logger.error('Could not fetch posts', error);
+    return null;
   }
 
   const candidates = rawPosts
@@ -210,10 +332,10 @@ export async function getRandomPost(
 
     if (tierCandidates.length > 0) {
       const randomIndex = Math.floor(Math.random() * tierCandidates.length);
-      return tierCandidates[randomIndex];
+      return addGifPreview(tierCandidates[randomIndex]);
     }
   }
 
   const randomIndex = Math.floor(Math.random() * candidates.length);
-  return candidates[randomIndex];
+  return addGifPreview(candidates[randomIndex]);
 }
