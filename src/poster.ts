@@ -5,11 +5,9 @@ import {
   MediaGalleryBuilder,
   MessageFlags,
   TextDisplayBuilder,
-  type AttachmentBuilder,
   type SendableChannels,
 } from 'discord.js';
 import { config } from './config';
-import { buildGifAttachment } from './media';
 import { getRandomPost, type RedditPost } from './reddit';
 
 /**
@@ -40,15 +38,13 @@ function rememberPost(postId: string): void {
 /**
  * What gets sent to Discord for a post.
  *
- * This uses Discord's "Components V2" message format instead of a normal
- * embed, because normal embeds cannot animate GIFs reliably. A Container
- * with an accent color gives us the Reddit-orange stripe around the card,
- * and a Media Gallery shows images and animated GIFs inside the card.
+ * This uses Discord's "Components V2" message format. A Container with an
+ * accent color gives us the Reddit-orange stripe around the card, and a
+ * Media Gallery shows the post's image inside the card.
  */
 export interface PostMessagePayload {
   flags: MessageFlags.IsComponentsV2;
   components: ContainerBuilder[];
-  files?: AttachmentBuilder[];
 }
 
 /** Builds the visual card (orange container + text + media gallery). */
@@ -86,34 +82,11 @@ function buildPostCard(
   return container;
 }
 
-/**
- * Builds what gets sent to Discord for a post:
- * - Images: shown in the card's media gallery.
- * - GIFs: downloaded and attached so Discord animates them reliably.
- *   If the original GIF can't be downloaded (for example it was removed
- *   or is too slow), the card shows Reddit's static preview picture instead.
- */
-export async function buildPostMessage(post: RedditPost): Promise<PostMessagePayload> {
-  const files: AttachmentBuilder[] = [];
-  let mediaUrl: string | null = post.imageUrl;
-
-  if (post.kind === 'gif') {
-    const gifFile = await buildGifAttachment(post);
-
-    if (gifFile) {
-      files.push(gifFile);
-      mediaUrl = `attachment://${gifFile.name}`;
-    } else {
-      // The direct GIF link may return 404 or be too big/slow, so use
-      // Reddit's preview picture instead of a link that might stay blank.
-      mediaUrl = post.previewUrl;
-    }
-  }
-
+/** Builds the message for a post: its image in the orange card. */
+export function buildPostMessage(post: RedditPost): PostMessagePayload {
   return {
     flags: MessageFlags.IsComponentsV2,
-    components: [buildPostCard(post, mediaUrl)],
-    ...(files.length > 0 ? { files } : {}),
+    components: [buildPostCard(post, post.imageUrl)],
   };
 }
 
@@ -152,7 +125,7 @@ export async function sendRandomPostToChannel(
     return null;
   }
 
-  await channel.send(await buildPostMessage(post));
+  await channel.send(buildPostMessage(post));
 
   return post;
 }

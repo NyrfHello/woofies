@@ -19,13 +19,13 @@ Bot starts
                  1. pick a random subreddit from SUBREDDITS
                  2. download up to 1000 recent posts (10 pages) from the
                     Arctic Shift API
-                 3. keep only posts with 100+ upvotes, an image or GIF,
-                    and not already posted; try upvote tiers from 10000
+                 3. keep only posts with 100+ upvotes, a still image
+                    (JPG/PNG/WebP), and not already posted; GIFs and
+                    videos are skipped; try upvote tiers from 10000
                     down to 7500, 5000, 2500, then 1000, and fall back
                     to 100+ if no tier matches
-                 4. pick one at random, build a Components V2 card (plus the
-                    GIF file for GIF posts), and send it to
-                    DISCORD_CHANNEL_ID
+                 4. pick one at random, build a Components V2 image card,
+                    and send it to DISCORD_CHANNEL_ID
 ```
 
 You can also trigger a post by hand with the `/post` command at any time.
@@ -37,7 +37,6 @@ src/
 ├── index.ts                      # Entry point: starts the bot
 ├── config.ts                     # Reads .env and exports one config object
 ├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
-├── media.ts                      # Downloads and shrinks GIFs (optional ffmpeg)
 ├── poster.ts                     # Builds the Components V2 post card and sends it to a channel
 ├── scheduler.ts                  # Runs poster.ts on a cron schedule
 ├── utils/
@@ -154,31 +153,14 @@ Cron examples (test them at https://crontab.guru):
 - `0 9,13,17,21 * * *` -> 4 fixed times per day
 - `0 12 * * *` -> once a day at noon
 
-## Images and GIFs
+## Images
 
-Posts use Discord's **Components V2** cards (a container with the Reddit-orange
-stripe and a media gallery) instead of a normal embed. Normal embeds cannot
-animate GIFs reliably, so a media gallery is what lets them run inside the card.
+Posts use Discord's **Components V2** cards: a container with the Reddit-orange
+stripe and a media gallery showing the post's image.
 
-- **Images** are shown in the card's media gallery.
-- **GIFs** are downloaded and attached to the message, so Discord animates them
-  reliably (remote GIF links often stay still). GIFs bigger than 8 MB are shrunk
-  with `ffmpeg` first. If the GIF file is missing (404), slow, or still too big,
-  the card uses Reddit's static preview picture so it never shows a broken media
-  link.
-- **Videos are not posted.** Only image and GIF posts are used.
-- Attachments are limited to **8 MB** (Discord's normal upload limit is 10 MB).
-  If a GIF is still too big after shrinking, the card falls back to the preview
-  image, with the title still linking to Reddit.
-
-Install ffmpeg for GIF shrinking:
-
-```bash
-# Debian/Ubuntu
-sudo apt install ffmpeg
-# macOS
-brew install ffmpeg
-```
+- **Images** (JPG, PNG, or WebP) are shown directly in the card's media gallery.
+- **GIFs and videos are skipped.** Only still images are posted right now, and
+  the bot does not download or upload any attachments.
 
 ## Logging and privacy
 
@@ -205,13 +187,13 @@ Things to know:
   (`MAX_POSTS_TO_SEARCH` in `src/reddit.ts`) so random picks come from a much
   larger pool than just the newest 100.
 - Very new subreddits or private/banned subreddits may return nothing.
-- Only posts with an image or GIF, at least 100 upvotes, and not sent
-  recently can be posted. Each search tries upvote tiers from highest to
-  lowest (`10000`, `7500`, `5000`, `2500`, then `1000`) and uses the first
-  one that has matching posts; if none do, it falls back to 100+ posts.
-  That means small or very new subreddits may return nothing; the tiers and
-  fallback are `UPVOTE_TIERS` and `MIN_UPVOTES` in `src/reddit.ts` if you
-  want to change them.
+- Only posts with a still image (JPG/PNG/WebP), at least 100 upvotes, and not
+  sent recently can be posted. GIFs and videos are skipped. Each search tries
+  upvote tiers from highest to lowest (`10000`, `7500`, `5000`, `2500`, then
+  `1000`) and uses the first one that has matching posts; if none do, it falls
+  back to 100+ posts. That means small or very new subreddits may return
+  nothing; the tiers and fallback are `UPVOTE_TIERS` and `MIN_UPVOTES` in
+  `src/reddit.ts` if you want to change them.
 - If the archive is down, the bot retries 3 times and logs an error; the next
   scheduled run will try again.
 
@@ -220,5 +202,5 @@ Things to know:
 - Save the "already posted" IDs to a file or database (right now they reset on restart)
 - Add `/subreddits add` / `remove` (needs a place to store the list, e.g. JSON file)
 - Keep subreddit names in a config file instead of `.env`
-- Support Reddit gallery posts (currently only single image/GIF posts)
+- Support Reddit gallery posts (currently only single image posts)
 - Persistent scheduler (right now, if the bot restarts, the next cron tick may be delayed)

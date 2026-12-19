@@ -53,12 +53,12 @@ export const randomPostCommand = {
 
     if (!post) {
       await interaction.editReply(
-        `Could not find a post in r/${subreddit} with an image or GIF and 100+ upvotes. Try again or pick another subreddit.`
+        `Could not find an image post in r/${subreddit} with 100+ upvotes. Try again or pick another subreddit.`
       );
       return;
     }
 
-    const message = await buildPostMessage(post);
+    const message = buildPostMessage(post);
 
     // Reply through the interaction so it works in servers, bot DMs, and
     // group DMs even when the app is installed to a user account.
