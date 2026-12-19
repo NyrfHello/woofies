@@ -19,13 +19,11 @@ Bot starts
                  1. pick a random subreddit from SUBREDDITS
                  2. download up to 1000 recent posts (10 pages) from the
                     Arctic Shift API
-                 3. keep only posts with 100+ upvotes, a still image
-                    (JPG/PNG/WebP), and not already posted; GIFs and
-                    videos are skipped; try upvote tiers from 10000
-                    down to 7500, 5000, 2500, then 1000, and fall back
-                    to 100+ if no tier matches
-                 4. pick one at random, build a Components V2 image card,
-                    and send it to DISCORD_CHANNEL_ID
+                 3. keep only posts with a still image (JPG/PNG/WebP)
+                    that were not already posted; GIFs and videos are
+                    skipped
+                 4. pick one of them at random, build a Components V2
+                    image card, and send it to DISCORD_CHANNEL_ID
 ```
 
 You can also trigger a post by hand with the `/post` command at any time.
@@ -99,7 +97,7 @@ All commands work in server channels and in the bot's **direct messages**.
 | --- | --- |
 | `/ping` | Shows the bot's latency (online check) |
 | `/post` | Sends a random post from a configured subreddit into the current channel or DM |
-| `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Tries 10000, 7500, 5000, 2500, then 1000+ upvotes, falling back to 100+. |
+| `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Picks randomly from up to 1000 recent posts, no upvote minimum. |
 | `/subreddits` | Lists the subreddits from `SUBREDDITS` |
 
 ## Install to your account (user install)
@@ -183,13 +181,10 @@ Things to know:
   (`MAX_POSTS_TO_SEARCH` in `src/reddit.ts`) so random picks come from a much
   larger pool than just the newest 100.
 - Very new subreddits or private/banned subreddits may return nothing.
-- Only posts with a still image (JPG/PNG/WebP), at least 100 upvotes, and not
-  sent recently can be posted. GIFs and videos are skipped. Each search tries
-  upvote tiers from highest to lowest (`10000`, `7500`, `5000`, `2500`, then
-  `1000`) and uses the first one that has matching posts; if none do, it falls
-  back to 100+ posts. That means small or very new subreddits may return
-  nothing; the tiers and fallback are `UPVOTE_TIERS` and `MIN_UPVOTES` in
-  `src/reddit.ts` if you want to change them.
+- Only posts with a still image (JPG/PNG/WebP) and not sent recently can be
+  posted. GIFs and videos are skipped. One is picked at random from the pool,
+  regardless of upvote count. Very new subreddits or ones without many image
+  posts may return nothing.
 - If the archive is down, the bot retries 3 times and logs an error; the next
   scheduled run will try again.
 

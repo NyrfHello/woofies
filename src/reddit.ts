@@ -42,15 +42,6 @@ const MAX_POSTS_TO_SEARCH = 1000;
 const SEARCH_FIELDS =
   'id,title,author,subreddit,url,post_hint,score,created_utc';
 
-/**
- * Upvote tiers, tried from highest to lowest. The bot uses the first tier
- * that has a matching post; if none do, it falls back to 100+ upvotes.
- */
-const UPVOTE_TIERS = [10000, 7500, 5000, 2500, 1000];
-
-/** Last-resort minimum when no post fits any upvote tier. */
-const MIN_UPVOTES = 100;
-
 /** How many times to retry when the archive API has a network problem. */
 const MAX_TRIES = 3;
 
@@ -227,17 +218,14 @@ function toRedditPost(raw: any): RedditPost | null {
 }
 
 /**
- * Gets one random image post from a subreddit that has 100+ upvotes
- * and was not posted recently.
+ * Gets one random image post from a subreddit that was not posted recently.
  *
  * How it works:
  *   1. download up to 1000 recent posts (10 pages) from the subreddit
- *   2. throw away posts with fewer than 100 upvotes, posts without a still
- *      image (GIFs and videos are skipped), and posts we already sent
- *   3. try upvote tiers from highest to lowest (10000, 7500, 5000, 2500,
- *      then 1000) and use the first tier that has matching posts
- *   4. if no tier matches, fall back to 100+ posts
- *   5. pick one of the matching posts at random
+ *   2. throw away posts without a still image (GIFs and videos are skipped)
+ *      and posts we already sent
+ *   3. pick one of the remaining posts at random, no matter how many
+ *      upvotes it has
  */
 export async function getRandomPost(
   subreddit: string,
@@ -256,23 +244,12 @@ export async function getRandomPost(
     .map(toRedditPost)
     .filter((post): post is RedditPost => {
       if (!post) return false;
-      if (post.upvotes < MIN_UPVOTES) return false;
       if (recentPostIds.has(post.id)) return false;
       return true;
     });
 
   if (candidates.length === 0) {
     return null;
-  }
-
-  // Try each upvote tier from highest to lowest. If none match, use 100+.
-  for (const tier of UPVOTE_TIERS) {
-    const tierCandidates = candidates.filter((post) => post.upvotes >= tier);
-
-    if (tierCandidates.length > 0) {
-      const randomIndex = Math.floor(Math.random() * tierCandidates.length);
-      return tierCandidates[randomIndex];
-    }
   }
 
   const randomIndex = Math.floor(Math.random() * candidates.length);
