@@ -42,6 +42,9 @@ const ARCTIC_SHIFT_URL = 'https://arctic-shift.photon-reddit.com/api/posts/searc
 /** How many recent posts to download per request (Arctic Shift allows up to 100). */
 const POSTS_PER_REQUEST = 100;
 
+/** Posts with this many upvotes are preferred when available. */
+const PREFERRED_UPVOTES = 1000;
+
 /** Only posts with at least this many upvotes are sent, for better quality. */
 const MIN_UPVOTES = 100;
 
@@ -221,7 +224,8 @@ function toRedditPost(raw: any): RedditPost | null {
  *   1. download the latest 100 posts from the subreddit
  *   2. throw away posts with fewer than 100 upvotes, posts without media,
  *      and posts we already sent
- *   3. pick one of the remaining posts at random
+ *   3. prefer posts with 1000+ upvotes; if there are none, use 100+ posts
+ *   4. pick one of the remaining posts at random
  */
 export async function getRandomPost(
   subreddit: string,
@@ -258,6 +262,10 @@ export async function getRandomPost(
     return null;
   }
 
-  const randomIndex = Math.floor(Math.random() * candidates.length);
-  return candidates[randomIndex];
+  // Try 1000+ upvotes first. If there are none, fall back to 100+ posts.
+  const popular = candidates.filter((post) => post.upvotes >= PREFERRED_UPVOTES);
+  const pool = popular.length > 0 ? popular : candidates;
+
+  const randomIndex = Math.floor(Math.random() * pool.length);
+  return pool[randomIndex];
 }

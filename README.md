@@ -19,7 +19,8 @@ Bot starts
                  1. pick a random subreddit from SUBREDDITS
                  2. download its latest 100 posts from the Arctic Shift API
                  3. keep only posts with 100+ upvotes, an image/GIF/video,
-                    and not already posted
+                    and not already posted; prefer 1000+ upvotes, fall back
+                    to 100+ if no popular post exists
                  4. pick one at random, build a Components V2 card (plus the
                     GIF/video file for GIF and video posts), and send it to
                     DISCORD_CHANNEL_ID
@@ -100,7 +101,7 @@ All commands work in server channels and in the bot's **direct messages**.
 | --- | --- |
 | `/ping` | Shows the bot's latency (online check) |
 | `/post` | Sends a random post from a configured subreddit into the current channel or DM |
-| `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. |
+| `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Prefers posts with 1000+ upvotes, falling back to 100+. |
 | `/subreddits` | Lists the subreddits from `SUBREDDITS` |
 
 ## Install to your account (user install)
@@ -204,9 +205,10 @@ Things to know:
 - Posts usually appear in the archive within minutes, but scores can lag.
 - Very new subreddits or private/banned subreddits may return nothing.
 - Only posts with an image, GIF, or video, at least 100 upvotes, and not sent
-  recently can be posted. That means small or very new subreddits may return
-  nothing; the threshold is `MIN_UPVOTES` in `src/reddit.ts` if you want to
-  change it.
+  recently can be posted. Posts with 1000+ upvotes are picked first; if none
+  are available, it falls back to 100+ posts. That means small or very new
+  subreddits may return nothing; the thresholds are `PREFERRED_UPVOTES` and
+  `MIN_UPVOTES` in `src/reddit.ts` if you want to change them.
 - If the archive is down, the bot retries 3 times and logs an error; the next
   scheduled run will try again.
 
