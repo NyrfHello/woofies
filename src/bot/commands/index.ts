@@ -4,14 +4,21 @@ import type {
   SlashCommandOptionsOnlyBuilder,
 } from 'discord.js';
 import { aboutCommand } from './about';
+import { addSubredditCommand } from './addsubreddit';
 import { feedbackCommand } from './feedback';
 import { helpCommand } from './help';
+import { pauseCommand } from './pause';
 import { pingCommand } from './ping';
 import { postCommand } from './post';
 import { postIdCommand } from './postid';
 import { previewCommand } from './preview';
 import { randomPostCommand } from './randompost';
+import { removeSubredditCommand } from './removesubreddit';
+import { resumeCommand } from './resume';
+import { setChannelCommand } from './setchannel';
+import { setScheduleCommand } from './setschedule';
 import { sourcesCommand } from './sources';
+import { statusCommand } from './status';
 import { subredditsCommand } from './subreddits';
 import { testPostCommand } from './testpost';
 
@@ -42,6 +49,13 @@ export const commands: Command[] = [
   aboutCommand,
   sourcesCommand,
   feedbackCommand,
+  statusCommand,
+  addSubredditCommand,
+  removeSubredditCommand,
+  setChannelCommand,
+  setScheduleCommand,
+  pauseCommand,
+  resumeCommand,
   testPostCommand,
 ];
 

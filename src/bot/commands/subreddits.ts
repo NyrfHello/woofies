@@ -5,12 +5,13 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { config } from '../../config';
+import { settings } from '../../settings';
 
 /**
  * /subreddits
  * Shows which subreddits the bot picks from.
- * The list comes from the SUBREDDITS value in your .env file.
+ * The list comes from the SUBREDDITS value in your .env file and can be
+ * changed in Discord with /addsubreddit and /removesubreddit.
  */
 export const subredditsCommand = {
   data: new SlashCommandBuilder()
@@ -27,7 +28,7 @@ export const subredditsCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    const list = config.subreddits.map((name) => `• r/${name}`).join('\n');
+    const list = settings.subreddits.map((name) => `• r/${name}`).join('\n');
 
     await interaction.reply({
       content: `**Subreddits I pick from:**\n${list}`,

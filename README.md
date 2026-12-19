@@ -15,15 +15,15 @@ Bot starts
   └─ logs in to Discord
        ├─ registers slash commands (see /help in Discord)
        └─ starts the cron scheduler
-            └─ every 6 hours:
-                 1. pick a random subreddit from SUBREDDITS
+            └─ every 6 hours (or the saved cron schedule):
+                 1. pick a random subreddit from the configured list
                  2. download up to 1000 recent posts (10 pages) from the
                     Arctic Shift API
                  3. keep only posts with a still image (JPG/PNG/WebP)
                     that were not already posted; GIFs and videos are
                     skipped
                  4. pick one of them at random, build a Components V2
-                    image card, and send it to DISCORD_CHANNEL_ID
+                    image card, and send it to the configured channel
 ```
 
 You can also trigger a post by hand with the `/post` command at any time.
@@ -33,7 +33,8 @@ You can also trigger a post by hand with the `/post` command at any time.
 ```
 src/
 ├── index.ts                      # Entry point: starts the bot
-├── config.ts                     # Reads .env and exports one config object
+├── config.ts                     # Reads .env and exports default settings
+├── settings.ts                   # Live settings saved to data/settings.json
 ├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
 ├── poster.ts                     # Builds the Components V2 post card and sends it to a channel
 ├── scheduler.ts                  # Runs poster.ts on a cron schedule
@@ -54,7 +55,15 @@ src/
     │   ├── about.ts              # /about                    - what the bot is
     │   ├── sources.ts            # /sources                  - where posts come from
     │   ├── feedback.ts           # /feedback                 - GitHub issues link
-    │   └── testpost.ts           # /testpost                 - admin test card
+    │   ├── testpost.ts           # /testpost                 - admin test card
+    │   ├── status.ts             # /status                   - show current settings
+    │   ├── guards.ts             # Shared settings permission check
+    │   ├── addsubreddit.ts       # /addsubreddit <name>      - add to the pool
+    │   ├── removesubreddit.ts    # /removesubreddit <name>   - remove from the pool
+    │   ├── setchannel.ts         # /setchannel <channel>     - scheduled post channel
+    │   ├── setschedule.ts        # /setschedule <cron>       - change cron schedule
+    │   ├── pause.ts              # /pause                    - pause scheduled posts
+    │   └── resume.ts             # /resume                   - resume scheduled posts
     └── events/
         └── interactionCreate.ts  # Finds and runs the command that was used
 ```
@@ -64,6 +73,7 @@ Rule of thumb for where to put code:
 - Talking to Reddit -> `reddit.ts`
 - Talking to Discord messages -> `poster.ts`
 - Timing -> `scheduler.ts`
+- Saved bot settings -> `settings.ts`
 - New slash command -> a new file in `bot/commands/` and add it to `commands/index.ts`
 
 ## Setup
@@ -101,6 +111,8 @@ Rule of thumb for where to put code:
 
 All commands work in server channels, the bot's **direct messages**, and
 group DMs (with a user install). Use `/help` in Discord for a quick overview.
+Settings commands are limited to server admins (members with **Manage Server**)
+in a server, and the bot's own DM. `/status` works everywhere.
 
 | Command | What it does |
 | --- | --- |
@@ -109,11 +121,18 @@ group DMs (with a user install). Use `/help` in Discord for a quick overview.
 | `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Picks randomly from up to 1000 recent posts, no upvote minimum. |
 | `/postid id:<id>` | Sends a specific still-image post by its Reddit ID, e.g. `1yc78t8` |
 | `/preview subreddit:<name>` | Shows a candidate post in an ephemeral reply without posting it |
-| `/subreddits` | Lists the subreddits from `SUBREDDITS` |
+| `/subreddits` | Lists the current subreddit pool |
 | `/help` | Lists all commands and examples |
 | `/about` | Short description of the bot |
 | `/sources` | Explains the Arctic Shift data source and how posts are picked |
 | `/feedback` | Provides a link to the GitHub issues page |
+| `/status` | Shows the current schedule, channel, subreddit pool, and pause state |
+| `/addsubreddit subreddit:<name>` | Adds a subreddit to the pool used by `/post` and scheduled posts |
+| `/removesubreddit subreddit:<name>` | Removes a subreddit from the pool (keeps at least one) |
+| `/setchannel channel:<#channel>` | Chooses where scheduled posts are sent (checks bot permissions) |
+| `/setschedule cron:<expression>` | Changes the cron schedule, e.g. `0 */12 * * *` |
+| `/pause` | Pauses scheduled posts; manual commands still work |
+| `/resume` | Resumes scheduled posts |
 | `/testpost` | Checks channel permissions and sends a test card (server admins only when used in a server) |
 
 ## Install to your account (user install)
@@ -145,17 +164,22 @@ Safety → Allow direct messages from server members**, and make sure the app
 is installed either to your server or to your account.
 
 Note: global commands can take up to an hour to appear after changes (Discord
-limitation). Scheduled posts from `POST_CRON` still go to `DISCORD_CHANNEL_ID`,
-not to DMs.
+limitation). Scheduled posts still go to the configured channel (from
+`DISCORD_CHANNEL_ID` or `/setchannel`), not to DMs.
 
-## Configuration (`.env`)
+## Configuration (`.env` and saved settings)
+
+`.env` provides the starting defaults. Changes made with `/addsubreddit`,
+`/removesubreddit`, `/setchannel`, `/setschedule`, `/pause`, and `/resume` are
+saved to `data/settings.json` (ignored by git) and override those defaults.
+Delete `data/settings.json` to go back to the `.env` values.
 
 | Variable              | Required | Description                                                        |
 | --------------------- | -------- | ------------------------------------------------------------------ |
 | `DISCORD_TOKEN`       | yes      | Bot token                                                          |
-| `DISCORD_CHANNEL_ID`  | yes      | Channel where scheduled posts are sent                             |
-| `SUBREDDITS`          | no       | Comma-separated list, e.g. `antimeme,memes,meirl`                  |
-| `POST_CRON`           | no       | Cron schedule, default `0 */6 * * *` (every 6 hours)               |
+| `DISCORD_CHANNEL_ID`  | yes      | Default channel where scheduled posts are sent                     |
+| `SUBREDDITS`          | no       | Default comma-separated list, e.g. `antimeme,memes,meirl`          |
+| `POST_CRON`           | no       | Default cron schedule, `0 */6 * * *` (every 6 hours)               |
 
 Cron examples (test them at https://crontab.guru):
 
@@ -207,7 +231,6 @@ Things to know:
 ## Possible next steps
 
 - Save the "already posted" IDs to a file or database (right now they reset on restart)
-- Add `/subreddits add` / `remove` (needs a place to store the list, e.g. JSON file)
-- Keep subreddit names in a config file instead of `.env`
+- Make settings per-server (right now all servers share one global `data/settings.json`)
 - Support Reddit gallery posts (currently only single image posts)
 - Persistent scheduler (right now, if the bot restarts, the next cron tick may be delayed)

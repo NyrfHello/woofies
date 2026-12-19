@@ -1,31 +1,61 @@
-import cron from 'node-cron';
+import cron, { type ScheduledTask } from 'node-cron';
 import type { Client } from 'discord.js';
-import { config } from './config';
 import { sendRandomPost } from './poster';
+import { settings } from './settings';
 import { logger } from './utils/logger';
+
+let client: Client | null = null;
+let task: ScheduledTask | null = null;
+
+/**
+ * Runs one scheduled post. Skips if posting is paused or the bot is not ready.
+ */
+async function runScheduledPost(): Promise<void> {
+  if (!client || settings.paused) {
+    return;
+  }
+
+  try {
+    await sendRandomPost(client, settings.channelId);
+  } catch (error) {
+    // Catch here so one failure never stops the scheduler.
+    logger.error('Scheduled post failed', error);
+  }
+}
+
+/**
+ * Stops the current cron job and starts a new one from the current settings.
+ * Called at startup and whenever /setschedule, /pause, or /resume is used.
+ */
+export function reschedule(): void {
+  if (task) {
+    task.stop();
+    task = null;
+  }
+
+  if (settings.paused) {
+    return;
+  }
+
+  if (!cron.validate(settings.postCron)) {
+    logger.error('Invalid post schedule in settings');
+    return;
+  }
+
+  task = cron.schedule(settings.postCron, runScheduledPost);
+}
 
 /**
  * Starts the repeating job that sends posts.
  *
- * config.postCron is a standard cron expression, for example:
+ * settings.postCron is a standard cron expression, for example:
  *   every 6 hours  ->  minute 0 of hours divisible by 6 (4 posts per day)
  *   9:00 and 21:00 ->  minute 0, hours 9 and 21
  * See .env.example for the exact strings.
  *
  * Handy tool to test expressions: https://crontab.guru
  */
-export function startScheduler(client: Client): void {
-  if (!cron.validate(config.postCron)) {
-    logger.error(`Invalid POST_CRON expression: "${config.postCron}"`);
-    return;
-  }
-
-  cron.schedule(config.postCron, async () => {
-    try {
-      await sendRandomPost(client);
-    } catch (error) {
-      // Catch here so one failure never stops the scheduler.
-      logger.error('Scheduled post failed', error);
-    }
-  });
+export function startScheduler(botClient: Client): void {
+  client = botClient;
+  reschedule();
 }

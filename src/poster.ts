@@ -7,7 +7,7 @@ import {
   TextDisplayBuilder,
   type SendableChannels,
 } from 'discord.js';
-import { config } from './config';
+import { settings } from './settings';
 import { getRandomPost, type RedditPost } from './reddit';
 
 /**
@@ -132,7 +132,7 @@ export async function previewRandomPost(
 
 /** Fetches a random post from a random configured subreddit. */
 export async function fetchConfiguredRandomPost(): Promise<RedditPost | null> {
-  return fetchRandomPost(pickRandom(config.subreddits));
+  return fetchRandomPost(pickRandom(settings.subreddits));
 }
 
 /**
@@ -159,7 +159,7 @@ export async function sendRandomPostToChannel(
  */
 export async function sendRandomPost(
   client: Client,
-  channelId: string = config.channelId
+  channelId: string = settings.channelId
 ): Promise<RedditPost | null> {
   const channel = await client.channels.fetch(channelId);
 
