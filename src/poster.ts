@@ -90,6 +90,8 @@ function buildPostCard(
  * Builds what gets sent to Discord for a post:
  * - Images: shown in the card's media gallery.
  * - GIFs: downloaded and attached so Discord animates them reliably.
+ *   If the original GIF can't be downloaded (for example it was removed
+ *   or is too slow), the card shows Reddit's static preview picture instead.
  * - Videos: downloaded, given their sound with ffmpeg, and attached as an
  *   MP4 so they play right inside the card. If a video can't be downloaded
  *   (or is too big), the card shows the preview picture instead.
@@ -106,7 +108,7 @@ export async function buildPostMessage(post: RedditPost): Promise<PostMessagePay
       mediaUrl = `attachment://${videoFile.name}`;
     } else {
       // Fall back to the preview picture in the card.
-      mediaUrl = post.imageUrl;
+      mediaUrl = post.previewUrl ?? post.imageUrl;
     }
   } else if (post.kind === 'gif') {
     const gifFile = await buildGifAttachment(post);
@@ -115,8 +117,9 @@ export async function buildPostMessage(post: RedditPost): Promise<PostMessagePay
       files.push(gifFile);
       mediaUrl = `attachment://${gifFile.name}`;
     } else {
-      // Too big or download failed: let Discord try the direct GIF link.
-      mediaUrl = post.imageUrl;
+      // The direct GIF link may return 404 or be too big/slow, so use
+      // Reddit's preview picture instead of a link that might stay blank.
+      mediaUrl = post.previewUrl;
     }
   }
 

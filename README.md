@@ -160,7 +160,9 @@ videos, so a media gallery is what lets GIFs and videos run right inside the car
 - **Images** are shown in the card's media gallery.
 - **GIFs** are downloaded and attached to the message, so Discord animates them
   reliably (remote GIF links often stay still). GIFs bigger than 8 MB are shrunk
-  with `ffmpeg` first.
+  with `ffmpeg` first. If the GIF file is missing (404), slow, or still too big,
+  the card uses Reddit's static preview picture so it never shows a broken media
+  link.
 - **Videos** (Reddit's `v.redd.it` posts) are downloaded and attached as an MP4,
   so Discord plays them right inside the card. Reddit keeps video sound in a
   separate file, so the bot also downloads the audio and joins it using `ffmpeg`

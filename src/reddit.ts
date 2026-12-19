@@ -17,6 +17,8 @@ export interface RedditPost {
   kind: PostKind;
   /** Image/GIF URL, or the preview picture for a video. */
   imageUrl: string | null;
+  /** Reddit's extra preview picture, used if a GIF/video file can't be sent. */
+  previewUrl: string | null;
   /** Direct MP4 URL for Reddit-hosted videos. */
   videoUrl: string | null;
   /** Reddit keeps video sound in a separate MP4 file. */
@@ -85,6 +87,7 @@ async function fetchRecentPosts(subreddit: string): Promise<any[]> {
 interface PostMedia {
   kind: PostKind;
   imageUrl: string | null;
+  previewUrl: string | null;
   videoUrl: string | null;
   audioUrl: string | null;
 }
@@ -152,6 +155,7 @@ function extractMedia(raw: any): PostMedia | null {
     return {
       kind: /\.gif(\?.*)?$/i.test(url) ? 'gif' : 'image',
       imageUrl: url,
+      previewUrl: getPreviewImage(raw),
       videoUrl: null,
       audioUrl: null,
     };
@@ -162,9 +166,11 @@ function extractMedia(raw: any): PostMedia | null {
   if (redditVideo?.fallback_url) {
     const videoUrl = decodeUrlText(String(redditVideo.fallback_url));
 
+    const preview = getPreviewImage(raw);
     return {
       kind: 'video',
-      imageUrl: getPreviewImage(raw),
+      imageUrl: preview,
+      previewUrl: preview,
       videoUrl,
       audioUrl: redditVideo.is_gif ? null : findAudioUrl(videoUrl),
     };
@@ -176,7 +182,13 @@ function extractMedia(raw: any): PostMedia | null {
   const preview = getPreviewImage(raw);
 
   if (isVideoPost && preview) {
-    return { kind: 'image', imageUrl: preview, videoUrl: null, audioUrl: null };
+    return {
+      kind: 'image',
+      imageUrl: preview,
+      previewUrl: preview,
+      videoUrl: null,
+      audioUrl: null,
+    };
   }
 
   return null;
