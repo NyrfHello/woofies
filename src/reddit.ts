@@ -42,10 +42,13 @@ const ARCTIC_SHIFT_URL = 'https://arctic-shift.photon-reddit.com/api/posts/searc
 /** How many recent posts to download per request (Arctic Shift allows up to 100). */
 const POSTS_PER_REQUEST = 100;
 
-/** Posts with this many upvotes are preferred when available. */
-const PREFERRED_UPVOTES = 1000;
+/**
+ * Upvote tiers. Each post picks one tier at random and looks for posts at
+ * or above that tier; if none exist, it falls back to 100+ upvotes.
+ */
+const UPVOTE_TIERS = [10000, 7500, 5000, 2500, 1000];
 
-/** Only posts with at least this many upvotes are sent, for better quality. */
+/** Last-resort minimum when no post fits the random upvote tier. */
 const MIN_UPVOTES = 100;
 
 /** How many times to retry when the archive API has a network problem. */
@@ -224,7 +227,8 @@ function toRedditPost(raw: any): RedditPost | null {
  *   1. download the latest 100 posts from the subreddit
  *   2. throw away posts with fewer than 100 upvotes, posts without media,
  *      and posts we already sent
- *   3. prefer posts with 1000+ upvotes; if there are none, use 100+ posts
+ *   3. pick a random upvote tier (10000, 7500, 5000, 2500, or 1000) and keep
+ *      posts at or above it; if none fit, fall back to 100+ posts
  *   4. pick one of the remaining posts at random
  */
 export async function getRandomPost(
@@ -262,9 +266,10 @@ export async function getRandomPost(
     return null;
   }
 
-  // Try 1000+ upvotes first. If there are none, fall back to 100+ posts.
-  const popular = candidates.filter((post) => post.upvotes >= PREFERRED_UPVOTES);
-  const pool = popular.length > 0 ? popular : candidates;
+  // Pick a random upvote tier, then fall back to 100+ if none match it.
+  const tier = UPVOTE_TIERS[Math.floor(Math.random() * UPVOTE_TIERS.length)];
+  const tierCandidates = candidates.filter((post) => post.upvotes >= tier);
+  const pool = tierCandidates.length > 0 ? tierCandidates : candidates;
 
   const randomIndex = Math.floor(Math.random() * pool.length);
   return pool[randomIndex];
