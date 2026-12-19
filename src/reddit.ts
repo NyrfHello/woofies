@@ -70,13 +70,13 @@ async function fetchRecentPosts(subreddit: string): Promise<any[]> {
   });
 
   if (!response.ok) {
-    throw new Error(`Arctic Shift responded with ${response.status} for r/${subreddit}`);
+    throw new Error(`Arctic Shift responded with ${response.status}`);
   }
 
   const json: any = await response.json();
 
   if (json.error) {
-    throw new Error(`Arctic Shift error for r/${subreddit}: ${json.error}`);
+    throw new Error(`Arctic Shift error: ${json.error}`);
   }
 
   return Array.isArray(json.data) ? json.data : [];
@@ -222,7 +222,7 @@ export async function getRandomPost(
       rawPosts = await fetchRecentPosts(subreddit);
       break;
     } catch (error) {
-      logger.error(`Attempt ${attempt}/${MAX_TRIES} failed for r/${subreddit}`, error);
+      logger.error(`Attempt ${attempt}/${MAX_TRIES} failed`, error);
 
       if (attempt === MAX_TRIES) {
         return null;
@@ -243,11 +243,6 @@ export async function getRandomPost(
     });
 
   if (candidates.length === 0) {
-    logger.warn(
-      `No usable posts in the latest ${rawPosts.length} from r/${subreddit}. ` +
-        `Nothing had an image, GIF, or video with ${MIN_UPVOTES}+ upvotes, or ` +
-        'the subreddit may be empty or private.'
-    );
     return null;
   }
 

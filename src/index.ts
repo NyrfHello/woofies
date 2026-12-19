@@ -12,7 +12,6 @@ async function main(): Promise<void> {
 
   // Shut down cleanly when the process is stopped (Ctrl+C, hosting restart).
   process.on('SIGINT', () => {
-    logger.info('Shutting down...');
     client.destroy();
     process.exit(0);
   });

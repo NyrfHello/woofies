@@ -1,13 +1,16 @@
 import {
   Client,
-  EmbedBuilder,
+  ContainerBuilder,
+  escapeMarkdown,
+  MediaGalleryBuilder,
+  MessageFlags,
+  TextDisplayBuilder,
   type AttachmentBuilder,
   type SendableChannels,
 } from 'discord.js';
 import { config } from './config';
-import { buildVideoAttachment } from './media';
+import { buildGifAttachment, buildVideoAttachment } from './media';
 import { getRandomPost, type RedditPost } from './reddit';
-import { logger } from './utils/logger';
 
 /**
  * IDs of posts we already sent. Used to avoid posting the same meme twice.
@@ -34,50 +37,94 @@ function rememberPost(postId: string): void {
   }
 }
 
-/** Builds the Discord embed card that shows the Reddit post. */
-export function buildPostEmbed(post: RedditPost): EmbedBuilder {
-  const embed = new EmbedBuilder()
-    .setTitle(post.title.slice(0, 250)) // Discord titles max out at 256 characters
-    .setURL(post.permalink)
-    .setColor(0xff4500) // Reddit orange stripe
-    .setFooter({
-      text: `r/${post.subreddit} • u/${post.author} • ${post.upvotes} upvotes`,
-    });
-
-  if (post.imageUrl) {
-    embed.setImage(post.imageUrl);
-  }
-
-  return embed;
+/**
+ * What gets sent to Discord for a post.
+ *
+ * This uses Discord's "Components V2" message format instead of a normal
+ * embed, because normal embeds cannot play videos. A Container with an
+ * accent color gives us the Reddit-orange stripe around the card, and a
+ * Media Gallery shows images, animated GIFs, and videos inside the card.
+ */
+export interface PostMessagePayload {
+  flags: MessageFlags.IsComponentsV2;
+  components: ContainerBuilder[];
+  files?: AttachmentBuilder[];
 }
 
-export interface PostMessagePayload {
-  embeds: EmbedBuilder[];
-  files?: AttachmentBuilder[];
+/** Builds the visual card (orange container + text + media gallery). */
+function buildPostCard(
+  post: RedditPost,
+  mediaUrl: string | null
+): ContainerBuilder {
+  const container = new ContainerBuilder().setAccentColor(0xff4500); // Reddit orange
+
+  // Make the title safe for Discord markdown but keep it clickable.
+  const title = escapeMarkdown(post.title.slice(0, 250))
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]');
+
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(`## [${title}](${post.permalink})`)
+  );
+
+  if (mediaUrl) {
+    container.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems((item) =>
+        item
+          .setURL(mediaUrl)
+          .setDescription(post.title.slice(0, 1024))
+      )
+    );
+  }
+
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      `-# r/${post.subreddit} • u/${post.author} • ${post.upvotes} upvotes`
+    )
+  );
+
+  return container;
 }
 
 /**
  * Builds what gets sent to Discord for a post:
- * - Images and GIFs: the embed card with the picture inside.
- * - Videos: the embed card plus the video attached as an MP4 so it plays
- *   inline. If the video can't be downloaded (or is too big), the card
- *   shows the preview picture instead.
+ * - Images: shown in the card's media gallery.
+ * - GIFs: downloaded and attached so Discord animates them reliably.
+ * - Videos: downloaded, given their sound with ffmpeg, and attached as an
+ *   MP4 so they play right inside the card. If a video can't be downloaded
+ *   (or is too big), the card shows the preview picture instead.
  */
 export async function buildPostMessage(post: RedditPost): Promise<PostMessagePayload> {
-  const embed = buildPostEmbed(post);
+  const files: AttachmentBuilder[] = [];
+  let mediaUrl: string | null = post.imageUrl;
 
   if (post.kind === 'video') {
     const videoFile = await buildVideoAttachment(post);
 
     if (videoFile) {
-      // The attached video already shows what's happening, so remove
-      // the static preview image from the card.
-      embed.setImage(null);
-      return { embeds: [embed], files: [videoFile] };
+      files.push(videoFile);
+      mediaUrl = `attachment://${videoFile.name}`;
+    } else {
+      // Fall back to the preview picture in the card.
+      mediaUrl = post.imageUrl;
+    }
+  } else if (post.kind === 'gif') {
+    const gifFile = await buildGifAttachment(post);
+
+    if (gifFile) {
+      files.push(gifFile);
+      mediaUrl = `attachment://${gifFile.name}`;
+    } else {
+      // Too big or download failed: let Discord try the direct GIF link.
+      mediaUrl = post.imageUrl;
     }
   }
 
-  return { embeds: [embed] };
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    components: [buildPostCard(post, mediaUrl)],
+    ...(files.length > 0 ? { files } : {}),
+  };
 }
 
 /**
@@ -87,12 +134,9 @@ export async function buildPostMessage(post: RedditPost): Promise<PostMessagePay
 export async function fetchRandomPost(
   subreddit: string
 ): Promise<RedditPost | null> {
-  logger.info(`Fetching a random post from r/${subreddit}...`);
-
   const post = await getRandomPost(subreddit, recentPostIds);
 
   if (!post) {
-    logger.warn(`Could not find a usable post in r/${subreddit}`);
     return null;
   }
 
@@ -119,9 +163,6 @@ export async function sendRandomPostToChannel(
   }
 
   await channel.send(await buildPostMessage(post));
-  logger.info(
-    `Sent ${post.kind} post ${post.id} from r/${post.subreddit} to channel ${channel.id}`
-  );
 
   return post;
 }

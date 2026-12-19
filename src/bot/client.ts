@@ -16,8 +16,6 @@ export function createClient(): Client {
 
   // Runs once, right after the bot successfully connects to Discord.
   client.once(Events.ClientReady, async (readyClient) => {
-    logger.info(`Logged in as ${readyClient.user.tag}`);
-
     try {
       await registerCommands(readyClient);
       startScheduler(readyClient);

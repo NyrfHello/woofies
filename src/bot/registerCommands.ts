@@ -1,7 +1,6 @@
 import { REST, Routes, type Client } from 'discord.js';
 import { commands } from './commands';
 import { config } from '../config';
-import { logger } from '../utils/logger';
 
 /**
  * Tells Discord about our slash commands.
@@ -18,10 +17,6 @@ export async function registerCommands(client: Client<true>): Promise<void> {
   const rest = new REST().setToken(config.token);
 
   await rest.put(Routes.applicationCommands(client.user.id), { body });
-  logger.info(
-    `Registered ${body.length} global slash commands (servers + DMs; ` +
-      'may take up to an hour to appear)'
-  );
 
   if (config.guildId) {
     // Server-scoped commands don't accept the DM/private-channel settings,
@@ -34,6 +29,5 @@ export async function registerCommands(client: Client<true>): Promise<void> {
     await rest.put(Routes.applicationGuildCommands(client.user.id, config.guildId), {
       body: guildBody,
     });
-    logger.info(`Registered ${body.length} slash commands for guild ${config.guildId}`);
   }
 }

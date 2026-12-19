@@ -20,8 +20,9 @@ Bot starts
                  2. download its latest 100 posts from the Arctic Shift API
                  3. keep only posts with 100+ upvotes, an image/GIF/video,
                     and not already posted
-                 4. pick one at random, build an embed card (plus the video
-                    file for video posts), and send it to DISCORD_CHANNEL_ID
+                 4. pick one at random, build a Components V2 card (plus the
+                    GIF/video file for GIF and video posts), and send it to
+                    DISCORD_CHANNEL_ID
 ```
 
 You can also trigger a post by hand with the `/post` command at any time.
@@ -33,8 +34,8 @@ src/
 ├── index.ts                      # Entry point: starts the bot
 ├── config.ts                     # Reads .env and exports one config object
 ├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
-├── media.ts                      # Downloads videos and adds their sound (optional ffmpeg)
-├── poster.ts                     # Builds the embed card and sends it to a channel
+├── media.ts                      # Downloads GIFs/videos, shrinks GIFs and adds sound (optional ffmpeg)
+├── poster.ts                     # Builds the Components V2 post card and sends it to a channel
 ├── scheduler.ts                  # Runs poster.ts on a cron schedule
 ├── utils/
 │   └── logger.ts                 # Tiny timestamped console logger
@@ -152,18 +153,24 @@ Cron examples (test them at https://crontab.guru):
 
 ## Images, GIFs, and videos
 
-- **Images** are shown inside the embed card.
-- **GIFs** are shown inside the card too, so they animate in Discord.
-- **Videos** (Reddit's `v.redd.it` posts) are downloaded and attached as an
-  MP4, so Discord plays them inline. Reddit keeps video sound in a separate
-  file, so the bot also downloads the audio and joins it using `ffmpeg` when
-  ffmpeg is installed on the machine running the bot. Without ffmpeg the
-  video is still sent, just silent.
-- Videos are limited to **8 MB** (Discord's normal upload limit is 10 MB).
-  If a video is bigger, or the download fails, the bot sends the preview
-  thumbnail card instead, with the title linking to Reddit.
+Posts use Discord's **Components V2** cards (a container with the Reddit-orange
+stripe and a media gallery) instead of a normal embed. Normal embeds cannot play
+videos, so a media gallery is what lets GIFs and videos run right inside the card.
 
-Install ffmpeg if you want sound:
+- **Images** are shown in the card's media gallery.
+- **GIFs** are downloaded and attached to the message, so Discord animates them
+  reliably (remote GIF links often stay still). GIFs bigger than 8 MB are shrunk
+  with `ffmpeg` first.
+- **Videos** (Reddit's `v.redd.it` posts) are downloaded and attached as an MP4,
+  so Discord plays them right inside the card. Reddit keeps video sound in a
+  separate file, so the bot also downloads the audio and joins it using `ffmpeg`
+  when ffmpeg is installed on the machine running the bot. Without ffmpeg the
+  video is still sent, just silent.
+- Attachments are limited to **8 MB** (Discord's normal upload limit is 10 MB).
+  If a GIF is still too big after shrinking, or a video is bigger than 8 MB, the
+  card falls back to the preview image, with the title still linking to Reddit.
+
+Install ffmpeg for sound and GIF shrinking:
 
 ```bash
 # Debian/Ubuntu
@@ -171,6 +178,17 @@ sudo apt install ffmpeg
 # macOS
 brew install ffmpeg
 ```
+
+## Logging and privacy
+
+The bot keeps console output minimal:
+
+- Normal activity is **not** logged (no usernames, server/channel IDs, post
+  links, or subreddit names).
+- When someone runs a command, the only line printed is an anonymous
+  `someone used "/post"!` (the command name, nothing else).
+- Only errors are logged, with generic messages that never include subreddit
+  names.
 
 ## Why Arctic Shift instead of the Reddit API?
 

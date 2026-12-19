@@ -20,9 +20,12 @@ export async function handleInteractionCreate(
 
   const command = commandMap.get(interaction.commandName);
   if (!command) {
-    logger.warn(`Unknown command: /${interaction.commandName}`);
+    logger.error('Unknown slash command');
     return;
   }
+
+  // Anonymous usage log: no usernames, servers, or subreddit names.
+  logger.commandUsed(interaction.commandName);
 
   try {
     await command.execute(interaction);

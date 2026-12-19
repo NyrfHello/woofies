@@ -21,18 +21,11 @@ export function startScheduler(client: Client): void {
   }
 
   cron.schedule(config.postCron, async () => {
-    logger.info('Scheduled post is starting...');
-
     try {
-      const post = await sendRandomPost(client);
-      if (!post) {
-        logger.warn('Scheduled post skipped: no suitable post found.');
-      }
+      await sendRandomPost(client);
     } catch (error) {
       // Catch here so one failure never stops the scheduler.
       logger.error('Scheduled post failed', error);
     }
   });
-
-  logger.info(`Scheduler started with cron "${config.postCron}"`);
 }
