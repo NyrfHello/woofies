@@ -1,5 +1,11 @@
-import { Client, EmbedBuilder, type SendableChannels } from 'discord.js';
+import {
+  Client,
+  EmbedBuilder,
+  type AttachmentBuilder,
+  type SendableChannels,
+} from 'discord.js';
 import { config } from './config';
+import { buildVideoAttachment } from './media';
 import { getRandomPost, type RedditPost } from './reddit';
 import { logger } from './utils/logger';
 
@@ -45,6 +51,35 @@ export function buildPostEmbed(post: RedditPost): EmbedBuilder {
   return embed;
 }
 
+export interface PostMessagePayload {
+  embeds: EmbedBuilder[];
+  files?: AttachmentBuilder[];
+}
+
+/**
+ * Builds what gets sent to Discord for a post:
+ * - Images and GIFs: the embed card with the picture inside.
+ * - Videos: the embed card plus the video attached as an MP4 so it plays
+ *   inline. If the video can't be downloaded (or is too big), the card
+ *   shows the preview picture instead.
+ */
+export async function buildPostMessage(post: RedditPost): Promise<PostMessagePayload> {
+  const embed = buildPostEmbed(post);
+
+  if (post.kind === 'video') {
+    const videoFile = await buildVideoAttachment(post);
+
+    if (videoFile) {
+      // The attached video already shows what's happening, so remove
+      // the static preview image from the card.
+      embed.setImage(null);
+      return { embeds: [embed], files: [videoFile] };
+    }
+  }
+
+  return { embeds: [embed] };
+}
+
 /**
  * Fetches a random usable post from one subreddit and remembers it.
  * Returns null if no usable post was found.
@@ -83,8 +118,10 @@ export async function sendRandomPostToChannel(
     return null;
   }
 
-  await channel.send({ embeds: [buildPostEmbed(post)] });
-  logger.info(`Sent post ${post.id} from r/${post.subreddit} to channel ${channel.id}`);
+  await channel.send(await buildPostMessage(post));
+  logger.info(
+    `Sent ${post.kind} post ${post.id} from r/${post.subreddit} to channel ${channel.id}`
+  );
 
   return post;
 }

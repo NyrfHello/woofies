@@ -18,10 +18,10 @@ Bot starts
             └─ every 6 hours:
                  1. pick a random subreddit from SUBREDDITS
                  2. download its latest 100 posts from the Arctic Shift API
-                 3. keep only posts with 100+ upvotes, an image, and not
-                    already posted
-                 4. pick one at random, build an embed card, and send it
-                    to DISCORD_CHANNEL_ID
+                 3. keep only posts with 100+ upvotes, an image/GIF/video,
+                    and not already posted
+                 4. pick one at random, build an embed card (plus the video
+                    file for video posts), and send it to DISCORD_CHANNEL_ID
 ```
 
 You can also trigger a post by hand with the `/post` command at any time.
@@ -33,6 +33,7 @@ src/
 ├── index.ts                      # Entry point: starts the bot
 ├── config.ts                     # Reads .env and exports one config object
 ├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
+├── media.ts                      # Downloads videos and adds their sound (optional ffmpeg)
 ├── poster.ts                     # Builds the embed card and sends it to a channel
 ├── scheduler.ts                  # Runs poster.ts on a cron schedule
 ├── utils/
@@ -149,6 +150,28 @@ Cron examples (test them at https://crontab.guru):
 - `0 9,13,17,21 * * *` -> 4 fixed times per day
 - `0 12 * * *` -> once a day at noon
 
+## Images, GIFs, and videos
+
+- **Images** are shown inside the embed card.
+- **GIFs** are shown inside the card too, so they animate in Discord.
+- **Videos** (Reddit's `v.redd.it` posts) are downloaded and attached as an
+  MP4, so Discord plays them inline. Reddit keeps video sound in a separate
+  file, so the bot also downloads the audio and joins it using `ffmpeg` when
+  ffmpeg is installed on the machine running the bot. Without ffmpeg the
+  video is still sent, just silent.
+- Videos are limited to **8 MB** (Discord's normal upload limit is 10 MB).
+  If a video is bigger, or the download fails, the bot sends the preview
+  thumbnail card instead, with the title linking to Reddit.
+
+Install ffmpeg if you want sound:
+
+```bash
+# Debian/Ubuntu
+sudo apt install ffmpeg
+# macOS
+brew install ffmpeg
+```
+
 ## Why Arctic Shift instead of the Reddit API?
 
 Reddit now blocks most unauthenticated requests with `403`, and it has stopped
@@ -160,10 +183,10 @@ Things to know:
 
 - Posts usually appear in the archive within minutes, but scores can lag.
 - Very new subreddits or private/banned subreddits may return nothing.
-- Only posts with an image (or a video preview image), at least 100 upvotes,
-  and not sent recently can be posted. That means small or very new
-  subreddits may return nothing; the threshold is `MIN_UPVOTES` in
-  `src/reddit.ts` if you want to change it.
+- Only posts with an image, GIF, or video, at least 100 upvotes, and not sent
+  recently can be posted. That means small or very new subreddits may return
+  nothing; the threshold is `MIN_UPVOTES` in `src/reddit.ts` if you want to
+  change it.
 - If the archive is down, the bot retries 3 times and logs an error; the next
   scheduled run will try again.
 
@@ -172,5 +195,5 @@ Things to know:
 - Save the "already posted" IDs to a file or database (right now they reset on restart)
 - Add `/subreddits add` / `remove` (needs a place to store the list, e.g. JSON file)
 - Keep subreddit names in a config file instead of `.env`
-- Support video posts as links (currently only posts with an image/preview are posted)
+- Support Reddit gallery posts (currently only single image/GIF/video posts)
 - Persistent scheduler (right now, if the bot restarts, the next cron tick may be delayed)

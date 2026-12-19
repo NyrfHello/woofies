@@ -1,5 +1,8 @@
 import { logger } from './utils/logger';
 
+/** What kind of media a post contains. */
+export type PostKind = 'image' | 'gif' | 'video';
+
 /**
  * A Reddit post, trimmed down to only the fields the bot needs.
  * Keeping our own type means the rest of the code never deals with
@@ -11,7 +14,13 @@ export interface RedditPost {
   author: string;
   subreddit: string;
   permalink: string;
+  kind: PostKind;
+  /** Image/GIF URL, or the preview picture for a video. */
   imageUrl: string | null;
+  /** Direct MP4 URL for Reddit-hosted videos. */
+  videoUrl: string | null;
+  /** Reddit keeps video sound in a separate MP4 file. */
+  audioUrl: string | null;
   upvotes: number;
 }
 
@@ -73,50 +82,133 @@ async function fetchRecentPosts(subreddit: string): Promise<any[]> {
   return Array.isArray(json.data) ? json.data : [];
 }
 
+interface PostMedia {
+  kind: PostKind;
+  imageUrl: string | null;
+  videoUrl: string | null;
+  audioUrl: string | null;
+}
+
+/** Reddit sometimes writes "&" as "&amp;" inside URLs. */
+function decodeUrlText(url: string): string {
+  return url.replace(/&amp;/g, '&');
+}
+
+/** The preview/thumbnail picture Reddit makes for a post, if any. */
+function getPreviewImage(raw: any): string | null {
+  const preview = raw.preview?.images?.[0]?.source?.url;
+  if (preview) {
+    return decodeUrlText(String(preview));
+  }
+
+  if (typeof raw.thumbnail === 'string' && /^https?:\/\//i.test(raw.thumbnail)) {
+    return raw.thumbnail;
+  }
+
+  return null;
+}
+
 /**
- * Picks the best image URL we can find on a Reddit post.
- * - Normal image posts -> the direct image URL
- * - Video posts -> the preview thumbnail image
- * - Anything else -> null (we will skip those posts)
+ * Reddit stores a video's sound as a separate file next to the video.
+ * Example:
+ *   https://v.redd.it/<id>/CMAF_720.mp4?source=fallback
+ *   -> https://v.redd.it/<id>/CMAF_AUDIO_128.mp4
  */
-function findImageUrl(raw: any): string | null {
-  if (raw.post_hint === 'image' && typeof raw.url === 'string') {
-    return raw.url;
+function findAudioUrl(videoUrl: string): string | null {
+  try {
+    const url = new URL(videoUrl);
+    const slashIndex = url.pathname.lastIndexOf('/');
+    const fileName = url.pathname.slice(slashIndex + 1);
+    const folder = url.pathname.slice(0, slashIndex + 1);
+
+    if (fileName.startsWith('CMAF_')) {
+      return `${url.origin}${folder}CMAF_AUDIO_128.mp4`;
+    }
+
+    if (fileName.startsWith('DASH_')) {
+      return `${url.origin}${folder}DASH_audio.mp4`;
+    }
+  } catch {
+    // Not a normal URL; just skip the audio.
   }
 
-  if (raw.is_video && raw.preview?.images?.[0]?.source?.url) {
-    // Reddit escapes "&" as "&amp;" in preview URLs.
-    return String(raw.preview.images[0].source.url).replace(/&amp;/g, '&');
+  return null;
+}
+
+/**
+ * Works out what media a post has and where to find it.
+ * Returns null for posts we can't show (text posts, external links, ...).
+ */
+function extractMedia(raw: any): PostMedia | null {
+  // 1. Normal images and GIFs. Check these first: Reddit also gives GIF
+  //    posts a video preview, but the original .gif URL is what we want
+  //    so Discord animates it.
+  const isImagePost =
+    (raw.post_hint === 'image' && typeof raw.url === 'string') ||
+    (typeof raw.url === 'string' && IMAGE_EXTENSION.test(raw.url));
+
+  if (isImagePost) {
+    const url = String(raw.url);
+    return {
+      kind: /\.gif(\?.*)?$/i.test(url) ? 'gif' : 'image',
+      imageUrl: url,
+      videoUrl: null,
+      audioUrl: null,
+    };
   }
 
-  if (typeof raw.url === 'string' && IMAGE_EXTENSION.test(raw.url)) {
-    return raw.url;
+  // 2. Reddit-hosted videos (v.redd.it) have a direct MP4 we can attach.
+  const redditVideo = raw.secure_media?.reddit_video ?? raw.media?.reddit_video;
+  if (redditVideo?.fallback_url) {
+    const videoUrl = decodeUrlText(String(redditVideo.fallback_url));
+
+    return {
+      kind: 'video',
+      imageUrl: getPreviewImage(raw),
+      videoUrl,
+      audioUrl: redditVideo.is_gif ? null : findAudioUrl(videoUrl),
+    };
+  }
+
+  // 3. Video-ish posts without a direct MP4: show the preview picture.
+  const isVideoPost =
+    raw.is_video || raw.post_hint === 'hosted:video' || raw.post_hint === 'rich:video';
+  const preview = getPreviewImage(raw);
+
+  if (isVideoPost && preview) {
+    return { kind: 'image', imageUrl: preview, videoUrl: null, audioUrl: null };
   }
 
   return null;
 }
 
 /** Converts Reddit's raw JSON into our small RedditPost object. */
-function toRedditPost(raw: any): RedditPost {
+function toRedditPost(raw: any): RedditPost | null {
+  const media = extractMedia(raw);
+
+  if (!media) {
+    return null;
+  }
+
   return {
     id: String(raw.id),
     title: String(raw.title),
     author: String(raw.author),
     subreddit: String(raw.subreddit),
     permalink: `https://www.reddit.com${raw.permalink}`,
-    imageUrl: findImageUrl(raw),
+    ...media,
     upvotes: Number(raw.ups ?? raw.score ?? 0),
   };
 }
 
 /**
- * Gets one random post from a subreddit that has an image and was
- * not posted recently.
+ * Gets one random post from a subreddit that has an image, GIF, or video
+ * and was not posted recently.
  *
  * How it works:
  *   1. download the latest 100 posts from the subreddit
- *   2. throw away posts with fewer than 100 upvotes, posts without
- *      images, and posts we already sent
+ *   2. throw away posts with fewer than 100 upvotes, posts without media,
+ *      and posts we already sent
  *   3. pick one of the remaining posts at random
  */
 export async function getRandomPost(
@@ -143,9 +235,9 @@ export async function getRandomPost(
 
   const candidates = rawPosts
     .map(toRedditPost)
-    .filter((post) => {
+    .filter((post): post is RedditPost => {
+      if (!post) return false;
       if (post.upvotes < MIN_UPVOTES) return false;
-      if (!post.imageUrl) return false;
       if (recentPostIds.has(post.id)) return false;
       return true;
     });
@@ -153,8 +245,8 @@ export async function getRandomPost(
   if (candidates.length === 0) {
     logger.warn(
       `No usable posts in the latest ${rawPosts.length} from r/${subreddit}. ` +
-        `Nothing had an image and ${MIN_UPVOTES}+ upvotes, or the subreddit ` +
-        'may be empty, private, or full of text/video posts.'
+        `Nothing had an image, GIF, or video with ${MIN_UPVOTES}+ upvotes, or ` +
+        'the subreddit may be empty or private.'
     );
     return null;
   }

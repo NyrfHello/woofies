@@ -4,7 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { fetchRandomPost, buildPostEmbed } from '../../poster';
+import { fetchRandomPost, buildPostMessage } from '../../poster';
 
 /**
  * /randompost <subreddit>
@@ -53,16 +53,18 @@ export const randomPostCommand = {
 
     if (!post) {
       await interaction.editReply(
-        `Could not find a post in r/${subreddit} with an image and 100+ upvotes. Try again or pick another subreddit.`
+        `Could not find a post in r/${subreddit} with an image, GIF, or video and 100+ upvotes. Try again or pick another subreddit.`
       );
       return;
     }
+
+    const message = await buildPostMessage(post);
 
     // Reply through the interaction so it works in servers, bot DMs, and
     // group DMs even when the app is installed to a user account.
     await interaction.editReply(
       `Posted **${post.title}** from r/${post.subreddit}.`
     );
-    await interaction.followUp({ embeds: [buildPostEmbed(post)] });
+    await interaction.followUp(message);
   },
 };
