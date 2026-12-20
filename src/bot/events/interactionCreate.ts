@@ -7,6 +7,22 @@ import { commandMap } from '../commands';
 import { logger } from '../../utils/logger';
 
 /**
+ * Returns true if Discord no longer accepts a response to this interaction.
+ * This usually means the bot received the command too late (for example
+ * because the network was slow) and the 3 second response window passed.
+ */
+function isExpiredInteractionError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return false;
+  }
+
+  const code = (error as { code?: unknown }).code;
+
+  // 10062 = Unknown interaction, 40060 = Interaction already acknowledged.
+  return code === 10062 || code === 40060;
+}
+
+/**
  * Runs whenever someone uses a slash command.
  * Finds the matching command in our list and calls its execute().
  */
@@ -30,6 +46,11 @@ export async function handleInteractionCreate(
   try {
     await command.execute(interaction);
   } catch (error) {
+    // If the interaction already expired, there is nothing we can reply to.
+    if (isExpiredInteractionError(error)) {
+      return;
+    }
+
     logger.error(`Command /${interaction.commandName} failed`, error);
 
     // Tell the user something went wrong, without crashing the bot.
@@ -38,10 +59,17 @@ export async function handleInteractionCreate(
       flags: MessageFlags.Ephemeral,
     };
 
-    if (interaction.replied || interaction.deferred) {
-      await interaction.followUp(reply);
-    } else {
-      await interaction.reply(reply);
+    try {
+      if (interaction.replied || interaction.deferred) {
+        await interaction.followUp(reply);
+      } else {
+        await interaction.reply(reply);
+      }
+    } catch (replyError) {
+      // The error reply itself can fail if the interaction expired meanwhile.
+      if (!isExpiredInteractionError(replyError)) {
+        logger.error('Could not send command error reply', replyError);
+      }
     }
   }
 }

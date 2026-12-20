@@ -1,4 +1,11 @@
-import { ActivityType, Client, Events, GatewayIntentBits } from 'discord.js';
+import {
+  ActivityType,
+  Client,
+  Events,
+  GatewayIntentBits,
+  Routes,
+} from 'discord.js';
+import { Agent } from 'undici';
 import { config } from '../config';
 import { registerCommands } from './registerCommands';
 import { handleInteractionCreate } from './events/interactionCreate';
@@ -11,12 +18,29 @@ import { logger } from '../utils/logger';
  * and reads slash commands; it does not read normal chat messages.
  */
 export function createClient(): Client {
+  // Discord only allows 3 seconds to acknowledge a slash command. On a slow
+  // connection, setting up a brand new HTTPS connection can take longer than
+  // that, so keep the REST connection alive between requests.
+  const restAgent = new Agent({
+    keepAliveTimeout: 60_000,
+    keepAliveMaxTimeout: 120_000,
+  });
+
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],
+    rest: { agent: restAgent },
   });
 
   // Runs once, right after the bot successfully connects to Discord.
   client.once(Events.ClientReady, async (readyClient) => {
+    // Keep the REST connection warm with a tiny request every 30 seconds.
+    // Errors are ignored here; normal requests will still report problems.
+    const warmUp = () => {
+      readyClient.rest.get(Routes.gateway()).catch(() => {});
+    };
+    warmUp();
+    setInterval(warmUp, 30_000).unref();
+
     // Show a custom status under the bot's name, like a user's custom status.
     try {
       readyClient.user.setPresence({
