@@ -18,16 +18,20 @@ import { nextPostCommand } from './nextpost';
 import { pauseCommand } from './pause';
 import { pingCommand } from './ping';
 import { postCommand } from './post';
+import { postFromCommand } from './postfrom';
 import { postIdCommand } from './postid';
 import { postStatsCommand } from './poststats';
 import { previewCommand } from './preview';
 import { rCommand } from './r';
+import { randomFromCommand } from './randomfrom';
 import { randomPostCommand } from './randompost';
 import { removeSubredditCommand } from './removesubreddit';
 import { resetStatsCommand } from './resetstats';
 import { resumeCommand } from './resume';
+import { searchPostCommand } from './searchpost';
 import { setChannelCommand } from './setchannel';
 import { setScheduleCommand } from './setschedule';
+import { shuffleCommand } from './shuffle';
 import { sourcesCommand } from './sources';
 import { statusCommand } from './status';
 import { subredditInfoCommand } from './subredditinfo';
@@ -56,7 +60,11 @@ export const commands: Command[] = [
   pingCommand,
   postCommand,
   randomPostCommand,
+  randomFromCommand,
   rCommand,
+  searchPostCommand,
+  postFromCommand,
+  shuffleCommand,
   postIdCommand,
   previewCommand,
   logsCommand,

@@ -53,6 +53,10 @@ src/
     │   ├── preview.ts            # /preview <subreddit>      - preview without posting
     │   ├── randompost.ts         # /randompost <subreddit>   - post from any subreddit
     │   ├── r.ts                  # /r <subreddit>            - short alias for /randompost
+    │   ├── randomfrom.ts         # /randomfrom <subreddit>   - alias for /randompost
+    │   ├── searchpost.ts         # /searchpost <sub> <word>  - random matching post
+    │   ├── postfrom.ts           # /postfrom <subs...>       - pick from up to 5 chosen
+    │   ├── shuffle.ts            # /shuffle                  - another post from same subreddit
     │   ├── subreddits.ts         # /subreddits               - list configured subreddits
     │   ├── help.ts               # /help                     - list all commands
     │   ├── about.ts              # /about                    - what the bot is
@@ -150,6 +154,10 @@ bot's own DM.
 | `/post` | Sends a random post from a configured subreddit into the current channel or DM |
 | `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Picks randomly from up to 1000 recent posts, no upvote minimum. |
 | `/r subreddit:<name>` | Short alias for `/randompost`; works exactly the same |
+| `/randomfrom subreddit:<name>` | Same as `/randompost` and `/r` |
+| `/searchpost subreddit:<name> keyword:<text>` | Sends a random still-image post whose title contains the keyword |
+| `/postfrom subreddit:<one> subreddit2:<two> ...` | Picks a random post from up to 5 subreddits you choose |
+| `/shuffle` | Sends another random post from the same subreddit as the last post in this chat |
 | `/postid id:<id>` | Sends a specific still-image post by its Reddit ID, e.g. `1yc78t8` |
 | `/preview subreddit:<name>` | Shows a candidate post in an ephemeral reply without posting it |
 | `/subreddits` | Lists the current subreddit pool |

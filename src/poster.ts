@@ -9,7 +9,11 @@ import {
 } from 'discord.js';
 import { settings } from './settings';
 import { recordPostSent } from './stats';
-import { getRandomPost, type RedditPost } from './reddit';
+import {
+  getRandomPost,
+  searchRandomPost,
+  type RedditPost,
+} from './reddit';
 
 /**
  * IDs of posts we already sent. Used to avoid posting the same meme twice.
@@ -151,9 +155,28 @@ export function buildTestMessage(): PostMessagePayload {
  * Returns null if no usable post was found.
  */
 export async function fetchRandomPost(
-  subreddit: string
+  subreddit: string,
+  avoidPostId?: string
 ): Promise<RedditPost | null> {
-  const post = await getRandomPost(subreddit, recentPostIds);
+  const excludedIds = avoidPostId
+    ? new Set([...recentPostIds, avoidPostId])
+    : recentPostIds;
+  const post = await getRandomPost(subreddit, excludedIds);
+
+  if (!post) {
+    return null;
+  }
+
+  rememberPost(post.id);
+  return post;
+}
+
+/** Fetches a random matching post from a subreddit and remembers it. */
+export async function fetchSearchPost(
+  subreddit: string,
+  keyword: string
+): Promise<RedditPost | null> {
+  const post = await searchRandomPost(subreddit, keyword, recentPostIds);
 
   if (!post) {
     return null;

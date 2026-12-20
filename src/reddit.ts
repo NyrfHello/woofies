@@ -355,20 +355,10 @@ export async function getPostById(id: string): Promise<RedditPost | null> {
   }
 }
 
-/**
- * Gets one random image post from a subreddit that was not posted recently.
- *
- * How it works:
- *   1. download up to 1000 recent posts (10 pages) from the subreddit
- *   2. throw away posts without a still image (GIFs and videos are skipped)
- *      and posts we already sent
- *   3. try up to 10 of the remaining posts in random order, checking that
- *      each image link still works (some archived links are dead)
- *   4. return the first working post, or null if none work
- */
-export async function getRandomPost(
+async function getRandomPostMatching(
   subreddit: string,
-  recentPostIds: Set<string>
+  recentPostIds: Set<string>,
+  titleIncludes: string | null = null
 ): Promise<RedditPost | null> {
   let rawPosts: any[];
 
@@ -385,6 +375,12 @@ export async function getRandomPost(
     .filter((post): post is RedditPost => {
       if (!post) return false;
       if (recentPostIds.has(post.id)) return false;
+      if (
+        titleIncludes &&
+        !post.title.toLowerCase().includes(titleIncludes)
+      ) {
+        return false;
+      }
       return true;
     });
 
@@ -401,4 +397,35 @@ export async function getRandomPost(
   }
 
   return null;
+}
+
+/**
+ * Gets one random image post from a subreddit that was not posted recently.
+ *
+ * How it works:
+ *   1. download up to 1000 recent posts (10 pages) from the subreddit
+ *   2. throw away posts without a still image (GIFs and videos are skipped)
+ *      and posts we already sent
+ *   3. try up to 10 of the remaining posts in random order, checking that
+ *      each image link still works (some archived links are dead)
+ *   4. return the first working post, or null if none work
+ */
+export async function getRandomPost(
+  subreddit: string,
+  recentPostIds: Set<string>
+): Promise<RedditPost | null> {
+  return getRandomPostMatching(subreddit, recentPostIds);
+}
+
+/** Gets a random still-image post whose title includes the keyword. */
+export async function searchRandomPost(
+  subreddit: string,
+  keyword: string,
+  recentPostIds: Set<string>
+): Promise<RedditPost | null> {
+  const needle = keyword.trim().toLowerCase();
+  if (!needle) {
+    return null;
+  }
+  return getRandomPostMatching(subreddit, recentPostIds, needle);
 }

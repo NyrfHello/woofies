@@ -13,6 +13,14 @@ const commandDetails: Record<string, string> = {
   randompost:
     '`/randompost subreddit:<name>` — sends a random still-image post from any subreddit. Example: `/randompost subreddit:aww` or `r/aww`.',
   r: '`/r subreddit:<name>` — short alias for `/randompost`.',
+  randomfrom:
+    '`/randomfrom subreddit:<name>` — same as `/randompost`, for a chosen subreddit.',
+  searchpost:
+    '`/searchpost subreddit:<name> keyword:<text>` — sends a random still-image post whose title contains the keyword.',
+  postfrom:
+    '`/postfrom subreddit:<name> subreddit2:<name> ...` — sends a random post from up to 5 subreddits you choose.',
+  shuffle:
+    '`/shuffle` — sends a different random post from the same subreddit as the previous post.',
   postid:
     '`/postid id:<id>` — sends one specific image post by its Reddit ID. Example: `/postid id:1yc78t8`.',
   preview:
@@ -121,6 +129,10 @@ export const helpCommand = {
         '`/post` — send a random post from a configured subreddit',
         '`/randompost subreddit:<name>` — send a random post from any subreddit',
         '`/r subreddit:<name>` — short alias for `/randompost`',
+        '`/randomfrom subreddit:<name>` — same as `/randompost`',
+        '`/searchpost subreddit:<name> keyword:<text>` — random matching post',
+        '`/postfrom subreddit:<one> subreddit2:<two> ...` — pick from up to 5',
+        '`/shuffle` — another post from the previous subreddit',
         '`/postid id:<id>` — send a specific image post by its Reddit ID',
         '`/preview subreddit:<name>` — preview a random post without sending it',
         '`/lastpost` — show the most recently sent post',
