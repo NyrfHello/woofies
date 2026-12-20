@@ -1,3 +1,4 @@
+import { recordPostFetchFailure } from './stats';
 import { logger } from './utils/logger';
 
 /**
@@ -291,6 +292,7 @@ export async function getPostById(id: string): Promise<RedditPost | null> {
     return (await isImageAvailable(post.imageUrl)) ? post : null;
   } catch (error) {
     logger.error('Could not fetch post by id', error);
+    recordPostFetchFailure();
     return null;
   }
 }
@@ -316,6 +318,7 @@ export async function getRandomPost(
     rawPosts = await fetchRecentPosts(subreddit);
   } catch (error) {
     logger.error('Could not fetch posts', error);
+    recordPostFetchFailure();
     return null;
   }
 

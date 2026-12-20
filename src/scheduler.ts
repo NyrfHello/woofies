@@ -2,6 +2,7 @@ import cron, { type ScheduledTask } from 'node-cron';
 import type { Client } from 'discord.js';
 import { sendRandomPost } from './poster';
 import { settings } from './settings';
+import { recordError } from './stats';
 import { logger } from './utils/logger';
 
 let client: Client | null = null;
@@ -20,6 +21,7 @@ async function runScheduledPost(): Promise<void> {
   } catch (error) {
     // Catch here so one failure never stops the scheduler.
     logger.error('Scheduled post failed', error);
+    recordError('Failed to send scheduled post');
   }
 }
 

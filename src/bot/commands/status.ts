@@ -4,11 +4,12 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
+import { formatLastError, stats } from '../../stats';
 import { settings } from '../../settings';
 
 /**
  * /status
- * Shows the current schedule, channel, subreddit list, and pause state.
+ * Shows the current schedule, channel, subreddit list, pause state, and errors.
  */
 export const statusCommand = {
   data: new SlashCommandBuilder()
@@ -36,9 +37,13 @@ export const statusCommand = {
         `- Cron: \`${settings.postCron}\``,
         `- Channel: <#${settings.channelId}>`,
         `- Subreddits (${settings.subreddits.length}): ${subreddits}`,
+        `- Posts sent: ${stats.postsSent}`,
+        `- Failed post fetches: ${stats.postFetchFailures}`,
+        `- Last error: ${formatLastError()}`,
         '',
         'Admins can change these with `/addsubreddit`, `/removesubreddit`,',
         '`/setchannel`, `/setschedule`, `/pause`, and `/resume`.',
+        'Use `/logs` for anonymous usage stats.',
       ].join('\n')
     );
   },

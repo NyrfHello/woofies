@@ -1,0 +1,147 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { logger } from './utils/logger';
+
+/**
+ * Anonymous aggregate counters shown by /logs and /status.
+ * Nothing here identifies a user, server, channel, or subreddit.
+ */
+export interface Stats {
+  /** When these stats started being collected. */
+  since: string;
+  /** How many times each slash command was used (command name -> count). */
+  commandUsage: Record<string, number>;
+  /** How many posts were successfully sent. */
+  postsSent: number;
+  /** How many times fetching a post from the archive failed. */
+  postFetchFailures: number;
+  /** Short generic message for the most recent error, if any. */
+  lastError: string | null;
+  /** ISO timestamp of when lastError happened. */
+  lastErrorAt: string | null;
+}
+
+const STATS_FILE = path.join(process.cwd(), 'data', 'stats.json');
+
+function createDefaultStats(): Stats {
+  return {
+    since: new Date().toISOString(),
+    commandUsage: {},
+    postsSent: 0,
+    postFetchFailures: 0,
+    lastError: null,
+    lastErrorAt: null,
+  };
+}
+
+/** Reads saved stats if the file exists, ignoring invalid values. */
+function readStats(): Stats {
+  try {
+    if (!fs.existsSync(STATS_FILE)) {
+      return createDefaultStats();
+    }
+
+    const parsed: unknown = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object') {
+      return createDefaultStats();
+    }
+
+    const raw = parsed as Record<string, unknown>;
+    const commandUsage: Record<string, number> = {};
+
+    if (raw.commandUsage && typeof raw.commandUsage === 'object') {
+      for (const [name, count] of Object.entries(
+        raw.commandUsage as Record<string, unknown>
+      )) {
+        if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+          commandUsage[name] = Math.floor(count);
+        }
+      }
+    }
+
+    return {
+      since:
+        typeof raw.since === 'string'
+          ? raw.since
+          : new Date().toISOString(),
+      commandUsage,
+      postsSent:
+        typeof raw.postsSent === 'number' && raw.postsSent >= 0
+          ? Math.floor(raw.postsSent)
+          : 0,
+      postFetchFailures:
+        typeof raw.postFetchFailures === 'number' && raw.postFetchFailures >= 0
+          ? Math.floor(raw.postFetchFailures)
+          : 0,
+      lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
+      lastErrorAt:
+        typeof raw.lastErrorAt === 'string' ? raw.lastErrorAt : null,
+    };
+  } catch (error) {
+    logger.error('Could not read stats; starting fresh', error);
+    return createDefaultStats();
+  }
+}
+
+/** The live stats used by the bot. */
+export const stats: Stats = readStats();
+
+/** Writes stats to data/stats.json. A failed save never breaks a command. */
+export function saveStats(): void {
+  try {
+    fs.mkdirSync(path.dirname(STATS_FILE), { recursive: true });
+    fs.writeFileSync(
+      STATS_FILE,
+      JSON.stringify(stats, null, 2) + '\n',
+      'utf8'
+    );
+  } catch (error) {
+    logger.error('Could not save stats', error);
+  }
+}
+
+/** Counts one anonymous command use. */
+export function recordCommandUse(commandName: string): void {
+  stats.commandUsage[commandName] =
+    (stats.commandUsage[commandName] ?? 0) + 1;
+  saveStats();
+}
+
+/** Counts one successfully sent post. */
+export function recordPostSent(): void {
+  stats.postsSent += 1;
+  saveStats();
+}
+
+/** Records a failed attempt to fetch a post, with a generic status message. */
+export function recordPostFetchFailure(
+  message = 'Failed to fetch post'
+): void {
+  stats.postFetchFailures += 1;
+  recordError(message);
+}
+
+/** Records the latest generic error message for /status and /logs. */
+export function recordError(message: string): void {
+  stats.lastError = message;
+  stats.lastErrorAt = new Date().toISOString();
+  saveStats();
+}
+
+/** Formats the latest error with a Discord relative timestamp. */
+export function formatLastError(): string {
+  if (!stats.lastError) {
+    return 'None';
+  }
+
+  if (!stats.lastErrorAt) {
+    return stats.lastError;
+  }
+
+  const time = Math.floor(Date.parse(stats.lastErrorAt) / 1000);
+  if (!Number.isFinite(time)) {
+    return stats.lastError;
+  }
+
+  return `${stats.lastError} (<t:${time}:R>)`;
+}

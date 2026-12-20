@@ -43,6 +43,7 @@ export const helpCommand = {
         '`/about` — what this bot is',
         '`/sources` — where posts come from',
         '`/status` — show current settings and pause state',
+        '`/logs` — show anonymous usage stats and recent errors',
         '`/help` — show this list',
         '`/feedback` — where to report bugs or suggest ideas',
         '',

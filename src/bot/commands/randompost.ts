@@ -5,6 +5,7 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { fetchRandomPost, buildPostMessage } from '../../poster';
+import { recordPostSent } from '../../stats';
 
 /**
  * Shared code for /randompost and its short alias /r.
@@ -48,6 +49,7 @@ export async function sendRandomSubredditPost(
     `Posted **${post.title}** from r/${post.subreddit}.`
   );
   await interaction.followUp(message);
+  recordPostSent();
 }
 
 /**

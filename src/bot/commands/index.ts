@@ -7,6 +7,7 @@ import { aboutCommand } from './about';
 import { addSubredditCommand } from './addsubreddit';
 import { feedbackCommand } from './feedback';
 import { helpCommand } from './help';
+import { logsCommand } from './logs';
 import { pauseCommand } from './pause';
 import { pingCommand } from './ping';
 import { postCommand } from './post';
@@ -48,6 +49,7 @@ export const commands: Command[] = [
   rCommand,
   postIdCommand,
   previewCommand,
+  logsCommand,
   subredditsCommand,
   helpCommand,
   aboutCommand,

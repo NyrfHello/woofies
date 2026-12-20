@@ -8,6 +8,7 @@ import {
   type SendableChannels,
 } from 'discord.js';
 import { settings } from './settings';
+import { recordPostSent } from './stats';
 import { getRandomPost, type RedditPost } from './reddit';
 
 /**
@@ -149,6 +150,7 @@ export async function sendRandomPostToChannel(
   }
 
   await channel.send(buildPostMessage(post));
+  recordPostSent();
 
   return post;
 }

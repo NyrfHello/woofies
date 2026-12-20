@@ -3,6 +3,7 @@ import {
   type Interaction,
   type InteractionReplyOptions,
 } from 'discord.js';
+import { recordCommandUse, recordError } from '../../stats';
 import { commandMap } from '../commands';
 import { logger } from '../../utils/logger';
 
@@ -42,6 +43,7 @@ export async function handleInteractionCreate(
 
   // Anonymous usage log: no usernames, servers, or subreddit names.
   logger.commandUsed(interaction.commandName);
+  recordCommandUse(interaction.commandName);
 
   try {
     await command.execute(interaction);
@@ -52,6 +54,7 @@ export async function handleInteractionCreate(
     }
 
     logger.error(`Command /${interaction.commandName} failed`, error);
+    recordError('Command failed');
 
     // Tell the user something went wrong, without crashing the bot.
     const reply: InteractionReplyOptions = {

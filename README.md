@@ -36,6 +36,7 @@ src/
 ├── config.ts                     # Reads .env and exports default settings
 ├── version.ts                    # Bot version shown by /version
 ├── settings.ts                   # Live settings saved to data/settings.json
+├── stats.ts                      # Anonymous usage counters saved to data/stats.json
 ├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
 ├── poster.ts                     # Builds the Components V2 post card and sends it to a channel
 ├── scheduler.ts                  # Runs poster.ts on a cron schedule
@@ -60,7 +61,8 @@ src/
     │   ├── sources.ts            # /sources                  - where posts come from
     │   ├── feedback.ts           # /feedback                 - GitHub issues link
     │   ├── testpost.ts           # /testpost                 - admin test card
-    │   ├── status.ts             # /status                   - show current settings
+    │   ├── status.ts             # /status                   - show current settings and errors
+    │   ├── logs.ts               # /logs                     - show anonymous usage stats
     │   ├── guards.ts             # Shared settings permission check
     │   ├── addsubreddit.ts       # /addsubreddit <name>      - add to the pool
     │   ├── removesubreddit.ts    # /removesubreddit <name>   - remove from the pool
@@ -116,11 +118,11 @@ Rule of thumb for where to put code:
 All commands work in server channels, the bot's **direct messages**, and
 group DMs (with a user install). Use `/help` in Discord for a quick overview.
 Info commands (`/ping`, `/version`, `/uptime`, `/subreddits`, `/about`,
-`/sources`, `/status`, `/help`, `/feedback`) reply publicly so everyone in the
-channel or chat can see them. `/preview` and settings replies stay ephemeral
-(only the person using the command sees them). Settings commands are limited
-to server admins (members with **Manage Server**) in a server, and the bot's
-own DM.
+`/sources`, `/status`, `/logs`, `/help`, `/feedback`) reply publicly so everyone
+in the channel or chat can see them. `/preview` and settings replies stay
+ephemeral (only the person using the command sees them). Settings commands are
+limited to server admins (members with **Manage Server**) in a server, and the
+bot's own DM.
 
 | Command | What it does |
 | --- | --- |
@@ -137,7 +139,8 @@ own DM.
 | `/about` | Short description of the bot |
 | `/sources` | Explains the Arctic Shift data source and how posts are picked |
 | `/feedback` | Provides a link to the GitHub issues page |
-| `/status` | Shows the current schedule, channel, subreddit pool, and pause state |
+| `/status` | Shows the current schedule, channel, subreddit pool, pause state, sent/failed counts, and the latest error message |
+| `/logs` | Shows anonymous usage stats: server count, total commands used, `/r` and `/randompost` counts, per-command counts, posts sent, failed fetches, and the latest error |
 | `/addsubreddit subreddit:<name>` | Adds a subreddit to the pool used by `/post` and scheduled posts |
 | `/removesubreddit subreddit:<name>` | Removes a subreddit from the pool (keeps at least one) |
 | `/setchannel channel:<#channel>` | Chooses where scheduled posts are sent (checks bot permissions) |
@@ -221,6 +224,10 @@ The bot keeps console output minimal:
   `someone used "/post"!` (the command name, nothing else).
 - Only errors are logged, with generic messages that never include subreddit
   names.
+- Anonymous aggregate counters (command usage, post/sent/failure totals, and
+  the last generic error text) are saved to `data/stats.json` and shown by
+  `/logs` and `/status`. They contain no usernames, server IDs, channel IDs,
+  or subreddit names.
 
 ## Why Arctic Shift instead of the Reddit API?
 

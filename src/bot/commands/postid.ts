@@ -6,6 +6,7 @@ import {
 } from 'discord.js';
 import { buildPostMessage } from '../../poster';
 import { getPostById } from '../../reddit';
+import { recordPostSent } from '../../stats';
 
 /**
  * /postid <id>
@@ -59,5 +60,6 @@ export const postIdCommand = {
       `Posted **${post.title}** from r/${post.subreddit}.`
     );
     await interaction.followUp(message);
+    recordPostSent();
   },
 };

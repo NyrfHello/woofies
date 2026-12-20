@@ -5,6 +5,7 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { settings } from '../../settings';
+import { recordPostSent } from '../../stats';
 import { buildPostMessage, fetchConfiguredRandomPost } from '../../poster';
 
 /**
@@ -48,5 +49,6 @@ export const postCommand = {
       `Posted **${post.title}** from r/${post.subreddit} (one of ${settings.subreddits.length} subreddits).`
     );
     await interaction.followUp(message);
+    recordPostSent();
   },
 };
