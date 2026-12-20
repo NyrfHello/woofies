@@ -15,8 +15,18 @@ export function splitReply(value: string, maxChars: number): string[] {
     return [text.slice(0, splitAt).trim(), text.slice(splitAt).trim()];
   }
 
-  if (parts.length <= 4) return parts;
-  return [...parts.slice(0, 3), parts.slice(3).join(' ')];
+  const substantialParts: string[] = [];
+  for (let index = 0; index < parts.length; index += 1) {
+    let part = parts[index];
+    while (part.length < 45 && index + 1 < parts.length) {
+      index += 1;
+      part = `${part} ${parts[index]}`;
+    }
+    substantialParts.push(part);
+  }
+
+  if (substantialParts.length <= 4) return substantialParts;
+  return [...substantialParts.slice(0, 3), substantialParts.slice(3).join(' ')];
 }
 
 /** Maps response length to a 5–30 second composing delay. */
