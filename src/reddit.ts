@@ -52,9 +52,66 @@ const USER_AGENT = 'woofies-discord-bot/1.0 (by /u/your_reddit_name)';
 const IMAGE_EXTENSION = /\.(jpg|jpeg|png|webp)(\?.*)?$/i;
 const GIF_EXTENSION = /\.gif(\?.*)?$/i;
 
+/** How long to wait when checking whether an image link still works. */
+const IMAGE_CHECK_TIMEOUT_MS = 10_000;
+
+/** How many random image links to test before giving up. */
+const MAX_IMAGE_CHECKS = 10;
+
 /** Waits for the given number of milliseconds. */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Checks whether an image link still works.
+ *
+ * Some archived posts point at images that Reddit has since removed, so the
+ * link returns 404. Discord would then show a blank/broken image. We ask for
+ * only the first byte to keep this cheap, then cancel the download.
+ */
+async function isImageAvailable(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': USER_AGENT,
+        Range: 'bytes=0-0',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(IMAGE_CHECK_TIMEOUT_MS),
+    });
+
+    const contentType = (
+      response.headers.get('content-type') ?? ''
+    ).toLowerCase();
+
+    // We only need the headers, so stop the download immediately.
+    if (response.body) {
+      await response.body.cancel().catch(() => {});
+    }
+
+    return (
+      response.ok &&
+      contentType.startsWith('image/') &&
+      !contentType.startsWith('image/gif')
+    );
+  } catch {
+    // Timeouts and network errors count as "not usable".
+    return false;
+  }
+}
+
+/** Returns a shuffled copy of an array, so picks stay random. */
+function shuffle<T>(items: T[]): T[] {
+  const result = [...items];
+
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+
+  return result;
 }
 
 /** Calls the archive API, retrying a few times if the network fails. */
@@ -225,7 +282,13 @@ export async function getPostById(id: string): Promise<RedditPost | null> {
       `${ARCTIC_SHIFT_BY_ID_URL}?ids=${encodeURIComponent(id)}`
     );
     const raw = Array.isArray(json.data) ? json.data[0] : null;
-    return raw ? toRedditPost(raw) : null;
+    const post = raw ? toRedditPost(raw) : null;
+
+    if (!post) {
+      return null;
+    }
+
+    return (await isImageAvailable(post.imageUrl)) ? post : null;
   } catch (error) {
     logger.error('Could not fetch post by id', error);
     return null;
@@ -239,8 +302,9 @@ export async function getPostById(id: string): Promise<RedditPost | null> {
  *   1. download up to 1000 recent posts (10 pages) from the subreddit
  *   2. throw away posts without a still image (GIFs and videos are skipped)
  *      and posts we already sent
- *   3. pick one of the remaining posts at random, no matter how many
- *      upvotes it has
+ *   3. try up to 10 of the remaining posts in random order, checking that
+ *      each image link still works (some archived links are dead)
+ *   4. return the first working post, or null if none work
  */
 export async function getRandomPost(
   subreddit: string,
@@ -267,6 +331,13 @@ export async function getRandomPost(
     return null;
   }
 
-  const randomIndex = Math.floor(Math.random() * candidates.length);
-  return candidates[randomIndex];
+  const postsToTry = shuffle(candidates).slice(0, MAX_IMAGE_CHECKS);
+
+  for (const post of postsToTry) {
+    if (await isImageAvailable(post.imageUrl)) {
+      return post;
+    }
+  }
+
+  return null;
 }

@@ -22,8 +22,8 @@ Bot starts
                  3. keep only posts with a still image (JPG/PNG/WebP)
                     that were not already posted; GIFs and videos are
                     skipped
-                 4. pick one of them at random, build a Components V2
-                    image card, and send it to the configured channel
+                 4. pick one at random, check that its image link still
+                    works, and send it as a Components V2 image card
 ```
 
 You can also trigger a post by hand with the `/post` command at any time.
@@ -196,6 +196,9 @@ stripe and a media gallery showing the post's image.
 - **Images** (JPG, PNG, or WebP) are shown directly in the card's media gallery.
 - **GIFs and videos are skipped.** Only still images are posted right now, and
   the bot does not download or upload any attachments.
+- Before posting, the bot checks that the image link still works. Dead links
+  are skipped and another random post is tried, so the card does not show a
+  broken image.
 
 ## Logging and privacy
 
