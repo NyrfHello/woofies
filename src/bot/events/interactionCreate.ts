@@ -5,7 +5,7 @@ import {
 } from 'discord.js';
 import { recordCommandUse, recordError } from '../../stats';
 import { commandMap } from '../commands';
-import { handleHelpButton } from '../commands/help';
+import { handleHelpButton } from '../commands/info/help';
 import { logger } from '../../utils/logger';
 
 /**

@@ -48,47 +48,51 @@ src/
     ├── registerCommands.ts       # Registers slash commands with Discord
     ├── commands/
     │   ├── index.ts              # List of all commands (add new ones here)
-    │   ├── ping.ts               # /ping                     - health check
-    │   ├── post.ts               # /post                     - send a post right now
-    │   ├── postid.ts             # /postid <id>              - post a specific image by ID
-    │   ├── preview.ts            # /preview <subreddit>      - preview without posting
-    │   ├── randompost.ts         # /randompost <subreddit>   - post from any subreddit
-    │   ├── r.ts                  # /r <subreddit>            - short alias for /randompost
-    │   ├── randomfrom.ts         # /randomfrom <subreddit>   - alias for /randompost
-    │   ├── searchpost.ts         # /searchpost <sub> <word>  - random matching post
-    │   ├── postfrom.ts           # /postfrom <subs...>       - pick from up to 5 chosen
-    │   ├── shuffle.ts            # /shuffle                  - another post from same subreddit
-    │   ├── subreddits.ts         # /subreddits               - list configured subreddits
-    │   ├── help.ts               # /help                     - list all commands
-    │   ├── about.ts              # /about                    - what the bot is
-    │   ├── version.ts            # /version                  - show bot version
-    │   ├── uptime.ts             # /uptime                   - show online time
-    │   ├── sources.ts            # /sources                  - where posts come from
-    │   ├── feedback.ts           # /feedback                 - GitHub issues link
-    │   ├── testpost.ts           # /testpost                 - admin test card
-    │   ├── status.ts             # /status                   - show current settings and errors
-    │   ├── logs.ts               # /logs                     - show anonymous usage stats
-    │   ├── errors.ts             # /errors                   - recent generic errors
-    │   ├── commandstats.ts       # /commandstats <name>      - usage count for one command
-    │   ├── poststats.ts          # /poststats                - post success/failure totals
-    │   ├── resetstats.ts         # /resetstats               - reset stats and errors
-    │   ├── health.ts             # /health                   - Discord/scheduler/archive check
-    │   ├── nextpost.ts           # /nextpost                 - upcoming scheduled posts
-    │   ├── invite.ts             # /invite                   - install links
-    │   ├── changelog.ts          # /changelog                - recent updates
-    │   ├── lastpost.ts           # /lastpost                 - most recently sent post
-    │   ├── subredditinfo.ts      # /subredditinfo <name>     - check a subreddit
     │   ├── guards.ts             # Shared settings permission check
-    │   ├── addsubreddit.ts       # /addsubreddit <name>      - add to the pool
-    │   ├── removesubreddit.ts    # /removesubreddit <name>   - remove from the pool
-    │   ├── setchannel.ts         # /setchannel <channel>     - scheduled post channel
-    │   ├── setschedule.ts        # /setschedule <cron>       - change cron schedule
-    │   ├── settimezone.ts        # /settimezone <zone>       - change schedule timezone
-    │   ├── setstatus.ts          # /setstatus <text>         - change bot custom status
-    │   ├── diagnose.ts           # /diagnose                 - check setup and archive
-    │   ├── resetsettings.ts      # /resetsettings            - reset settings to .env
-    │   ├── pause.ts              # /pause                    - pause scheduled posts
-    │   └── resume.ts             # /resume                   - resume scheduled posts
+    │   ├── posts/                # Posting commands
+    │   │   ├── post.ts           # /post
+    │   │   ├── randompost.ts     # /randompost
+    │   │   ├── randomfrom.ts     # /randomfrom
+    │   │   ├── r.ts              # /r
+    │   │   ├── searchpost.ts     # /searchpost
+    │   │   ├── postfrom.ts       # /postfrom
+    │   │   ├── shuffle.ts        # /shuffle
+    │   │   ├── postid.ts         # /postid
+    │   │   ├── preview.ts        # /preview
+    │   │   └── lastpost.ts       # /lastpost
+    │   ├── info/                 # Info and stats commands
+    │   │   ├── ping.ts           # /ping
+    │   │   ├── version.ts        # /version
+    │   │   ├── uptime.ts         # /uptime
+    │   │   ├── health.ts         # /health
+    │   │   ├── nextpost.ts       # /nextpost
+    │   │   ├── subreddits.ts     # /subreddits
+    │   │   ├── subredditinfo.ts  # /subredditinfo
+    │   │   ├── about.ts          # /about
+    │   │   ├── sources.ts        # /sources
+    │   │   ├── changelog.ts      # /changelog
+    │   │   ├── invite.ts         # /invite
+    │   │   ├── status.ts         # /status
+    │   │   ├── logs.ts           # /logs
+    │   │   ├── errors.ts         # /errors
+    │   │   ├── commandstats.ts   # /commandstats
+    │   │   ├── poststats.ts      # /poststats
+    │   │   ├── help.ts           # /help
+    │   │   └── feedback.ts       # /feedback
+    │   ├── settings/             # Admin and settings commands
+    │   │   ├── addsubreddit.ts   # /addsubreddit
+    │   │   ├── removesubreddit.ts # /removesubreddit
+    │   │   ├── setchannel.ts     # /setchannel
+    │   │   ├── setschedule.ts    # /setschedule
+    │   │   ├── settimezone.ts    # /settimezone
+    │   │   ├── setstatus.ts      # /setstatus
+    │   │   ├── pause.ts          # /pause
+    │   │   ├── resume.ts         # /resume
+    │   │   ├── resetstats.ts     # /resetstats
+    │   │   ├── resetsettings.ts  # /resetsettings
+    │   │   └── diagnose.ts       # /diagnose
+    │   └── testing/              # Test commands
+    │       └── testpost.ts       # /testpost
     └── events/
         └── interactionCreate.ts  # Finds and runs the command that was used
 ```
@@ -99,7 +103,9 @@ Rule of thumb for where to put code:
 - Talking to Discord messages -> `poster.ts`
 - Timing -> `scheduler.ts`
 - Saved bot settings -> `settings.ts`
-- New slash command -> a new file in `bot/commands/` and add it to `commands/index.ts`
+- New slash command -> a new file in the matching folder under
+  `bot/commands/` (`posts`, `info`, `settings`, or `testing`) and add it to
+  `commands/index.ts`
 
 ## Setup
 
