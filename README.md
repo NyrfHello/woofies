@@ -230,6 +230,29 @@ Note: global commands can take up to an hour to appear after changes (Discord
 limitation). Scheduled posts still go to the configured channel (from
 `DISCORD_CHANNEL_ID` or `/setchannel`), not to DMs.
 
+## AI chat
+
+AI chat is disabled by default. To enable it, add an API key and model in
+`.env`, set `AI_ENABLED=true`, and enable **Message Content Intent** in the
+Discord Developer Portal. The bot listens for direct mentions in servers and
+group DMs, and replies to every message in a one-to-one DM. Replies use a
+short in-memory conversation history that expires after 30 minutes.
+
+Gemini is the default provider. OpenRouter and Groq can be selected with
+`AI_PROVIDER`. The bot calls only the one provider configured in `.env`.
+Provider model availability and free quotas change, so use a currently
+available model ID from the selected service. Triggering messages and recent
+conversation context are sent to that third-party AI provider. Woofies removes
+links and Discord mention markup first, and does not include account names,
+server names, or IDs. Provider data handling depends on the provider and model;
+check its current privacy and free-tier terms before enabling AI chat publicly.
+The bot keeps no chat transcript on disk and does not log chat text.
+
+AI chat limits are three requests per user per minute, an eight-second
+per-user/channel cooldown, at most two simultaneous requests, and a 20-second
+provider timeout. Failed requests are counted anonymously and do not interrupt
+scheduled posts or commands.
+
 ## Configuration (`.env` and saved settings)
 
 `.env` provides the starting defaults. Changes made with `/addsubreddit`,
@@ -246,6 +269,13 @@ use `/resetsettings` to go back to the `.env` values.
 | `POST_CRON`           | no       | Default cron schedule, `0 */6 * * *` (every 6 hours)               |
 | `TIMEZONE`            | no       | Default IANA timezone for cron and `/nextpost`, e.g. `UTC` (defaults to the system timezone) |
 | `BOT_STATUS`          | no       | Custom status text under the bot's name (default `woof woof at you cutely :3`) |
+| `AI_ENABLED` | no | Enables AI chat; defaults to `false` |
+| `AI_PROVIDER` | no | `gemini`, `openrouter`, or `groq` (default `gemini`) |
+| `AI_API_KEY` | no | API key for the selected AI provider |
+| `AI_MODEL` | no | Model ID for the selected provider |
+| `AI_COOLDOWN_SECONDS` | no | Per-user/channel cooldown (default `8`) |
+| `AI_MAX_HISTORY` | no | Recent messages kept per conversation (default `8`) |
+| `AI_MAX_REPLY_CHARS` | no | Maximum reply length (default `1800`) |
 
 Cron examples (test them at https://crontab.guru):
 

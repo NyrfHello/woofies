@@ -34,6 +34,61 @@ function parseSubreddits(value: string | undefined): string[] {
   return list.length > 0 ? list : fallback;
 }
 
+/** Supported free AI providers. */
+export type AiProviderName = 'gemini' | 'openrouter' | 'groq';
+
+/** All AI chat settings. */
+export interface AiConfig {
+  enabled: boolean;
+  provider: AiProviderName;
+  apiKey: string;
+  model: string;
+  cooldownSeconds: number;
+  maxHistory: number;
+  maxReplyChars: number;
+}
+
+/** Reads a true/false environment value. */
+function parseBoolean(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined || value.trim() === '') {
+    return fallback;
+  }
+
+  return ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
+}
+
+/** Reads a whole number and keeps it inside a safe range. */
+function parseInteger(
+  value: string | undefined,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  const parsed = Number.parseInt(value ?? '', 10);
+
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+
+  return Math.min(Math.max(parsed, min), max);
+}
+
+/** Picks a supported provider name, or the fallback. */
+function parseAiProvider(
+  value: string | undefined,
+  fallback: AiProviderName
+): AiProviderName {
+  const candidate = value?.trim().toLowerCase();
+
+  if (candidate === 'gemini' || candidate === 'openrouter' || candidate === 'groq') {
+    return candidate;
+  }
+
+  return fallback;
+}
+
+const aiProvider = parseAiProvider(process.env.AI_PROVIDER, 'gemini');
+
 /** Picks a valid IANA timezone from TIMEZONE, or the system timezone. */
 function parseTimezone(value: string | undefined): string {
   const system = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -63,4 +118,23 @@ export const config = {
   timezone: parseTimezone(process.env.TIMEZONE),
   statusText:
     process.env.BOT_STATUS?.trim() || 'woofs at you cutely :3',
+  ai: {
+    enabled: parseBoolean(process.env.AI_ENABLED, false),
+    provider: aiProvider,
+    apiKey: process.env.AI_API_KEY?.trim() ?? '',
+    model: process.env.AI_MODEL?.trim() ?? '',
+    cooldownSeconds: parseInteger(
+      process.env.AI_COOLDOWN_SECONDS,
+      8,
+      0,
+      300
+    ),
+    maxHistory: parseInteger(process.env.AI_MAX_HISTORY, 8, 0, 30),
+    maxReplyChars: parseInteger(
+      process.env.AI_MAX_REPLY_CHARS,
+      1800,
+      200,
+      1800
+    ),
+  } satisfies AiConfig,
 };

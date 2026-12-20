@@ -1,0 +1,254 @@
+import { config, type AiProviderName } from '../config.js';
+import { SYSTEM_PROMPT } from './personality.js';
+
+/** One message in a conversation. */
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+/** Safe error type so callers never need to log a raw provider response. */
+export class AiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number
+  ) {
+    super(message);
+    this.name = 'AiError';
+  }
+}
+
+interface ProviderSettings {
+  provider: AiProviderName;
+  apiKey: string;
+  model: string;
+}
+
+const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta';
+const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1';
+const GROQ_API_URL = 'https://api.groq.com/openai/v1';
+
+const REQUEST_TIMEOUT_MS = 20_000;
+const MAX_ATTEMPTS = 2;
+const RETRY_DELAY_MS = 800;
+
+/** Waits before retrying a temporary provider failure. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** 408, 429, and server errors are worth one retry. */
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+/** Calls a provider and parses its JSON response. */
+async function requestJson(
+  url: string,
+  init: RequestInit
+): Promise<any> {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const response = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      const text = await response.text();
+
+      if (!response.ok) {
+        const error = new AiError(
+          `AI provider returned HTTP ${response.status}`,
+          response.status
+        );
+
+        if (attempt < MAX_ATTEMPTS && isRetryableStatus(response.status)) {
+          await sleep(RETRY_DELAY_MS);
+          continue;
+        }
+
+        throw error;
+      }
+
+      if (!text.trim()) {
+        throw new AiError('AI provider returned an empty response');
+      }
+
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw new AiError('AI provider returned invalid JSON');
+      }
+    } catch (error) {
+      lastError = error;
+
+      if (error instanceof DOMException && error.name === 'TimeoutError') {
+        if (attempt < MAX_ATTEMPTS) {
+          await sleep(RETRY_DELAY_MS);
+          continue;
+        }
+        throw new AiError('AI provider request timed out');
+      }
+
+      const status = error instanceof AiError ? error.status : undefined;
+      const retryable = status === undefined || isRetryableStatus(status);
+
+      if (attempt < MAX_ATTEMPTS && retryable) {
+        await sleep(RETRY_DELAY_MS);
+        continue;
+      }
+
+      if (error instanceof AiError) {
+        throw error;
+      }
+
+      throw new AiError('AI provider network request failed');
+    }
+  }
+
+  throw lastError instanceof AiError
+    ? lastError
+    : new AiError('AI provider request failed');
+}
+
+/** Calls Gemini's generateContent endpoint. */
+async function callGemini(
+  settings: ProviderSettings,
+  messages: ChatMessage[]
+): Promise<string> {
+  const url =
+    `${GEMINI_API_URL}/models/${encodeURIComponent(settings.model)}` +
+    ':generateContent';
+
+  const contents = messages
+    .filter((message) => message.role !== 'system')
+    .map((message) => ({
+      role: message.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: message.content }],
+    }));
+
+  const json = await requestJson(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': settings.apiKey,
+    },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents,
+      generationConfig: {
+        temperature: 0.9,
+        maxOutputTokens: 500,
+      },
+    }),
+  });
+
+  if (json?.promptFeedback?.blockReason) {
+    throw new AiError('AI provider blocked the response');
+  }
+
+  const parts = json?.candidates?.[0]?.content?.parts;
+  const text = Array.isArray(parts)
+    ? parts
+        .map((part: any) =>
+          typeof part?.text === 'string' ? part.text : ''
+        )
+        .join('')
+    : '';
+
+  if (!text.trim()) {
+    throw new AiError('AI provider returned no text');
+  }
+
+  return text.trim();
+}
+
+/** Calls an OpenAI-compatible chat completions endpoint. */
+async function callOpenAiCompatible(
+  settings: ProviderSettings,
+  messages: ChatMessage[]
+): Promise<string> {
+  const baseUrl = settings.provider === 'groq' ? GROQ_API_URL : OPENROUTER_API_URL;
+  const url = `${baseUrl}/chat/completions`;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${settings.apiKey}`,
+  };
+
+  if (settings.provider === 'openrouter') {
+    headers['HTTP-Referer'] = 'https://github.com/NyrfHello/woofies';
+    headers['X-Title'] = 'Woofies';
+  }
+
+  const json = await requestJson(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: settings.model,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        ...messages.filter((message) => message.role !== 'system'),
+      ],
+      temperature: 0.9,
+      max_tokens: 500,
+    }),
+  });
+
+  const content = json?.choices?.[0]?.message?.content;
+
+  if (typeof content === 'string' && content.trim()) {
+    return content.trim();
+  }
+
+  if (Array.isArray(content)) {
+    const text = content
+      .map((part: any) =>
+        typeof part?.text === 'string' ? part.text : ''
+      )
+      .join('')
+      .trim();
+
+    if (text) {
+      return text;
+    }
+  }
+
+  throw new AiError('AI provider returned no text');
+}
+
+/** Sends one request to one provider. */
+async function callProvider(
+  settings: ProviderSettings,
+  messages: ChatMessage[]
+): Promise<string> {
+  if (settings.provider === 'gemini') {
+    return callGemini(settings, messages);
+  }
+
+  return callOpenAiCompatible(settings, messages);
+}
+
+/** True when AI chat is turned on and has a key and model. */
+export function isAiConfigured(): boolean {
+  return Boolean(
+    config.ai.enabled && config.ai.apiKey.trim() && config.ai.model.trim()
+  );
+}
+
+/** Gets one reply from the configured provider. */
+export async function generateReply(
+  messages: ChatMessage[]
+): Promise<string> {
+  if (!isAiConfigured()) {
+    throw new AiError('AI chat is not configured');
+  }
+
+  const primary: ProviderSettings = {
+    provider: config.ai.provider,
+    apiKey: config.ai.apiKey,
+    model: config.ai.model,
+  };
+
+  return callProvider(primary, messages);
+}

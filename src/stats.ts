@@ -22,6 +22,10 @@ export interface Stats {
   postsSent: number;
   /** How many times fetching a post from the archive failed. */
   postFetchFailures: number;
+  /** How many AI chat replies were sent successfully. */
+  aiReplies: number;
+  /** How many AI chat replies failed. */
+  aiFailures: number;
   /** Short generic message for the most recent error, if any. */
   lastError: string | null;
   /** ISO timestamp of when lastError happened. */
@@ -39,6 +43,8 @@ function createDefaultStats(): Stats {
     commandUsage: {},
     postsSent: 0,
     postFetchFailures: 0,
+    aiReplies: 0,
+    aiFailures: 0,
     lastError: null,
     lastErrorAt: null,
     recentErrors: [],
@@ -95,6 +101,14 @@ function readStats(): Stats {
         typeof raw.postFetchFailures === 'number' && raw.postFetchFailures >= 0
           ? Math.floor(raw.postFetchFailures)
           : 0,
+      aiReplies:
+        typeof raw.aiReplies === 'number' && raw.aiReplies >= 0
+          ? Math.floor(raw.aiReplies)
+          : 0,
+      aiFailures:
+        typeof raw.aiFailures === 'number' && raw.aiFailures >= 0
+          ? Math.floor(raw.aiFailures)
+          : 0,
       lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
       lastErrorAt:
         typeof raw.lastErrorAt === 'string' ? raw.lastErrorAt : null,
@@ -133,6 +147,18 @@ export function recordCommandUse(commandName: string): void {
 /** Counts one successfully sent post. */
 export function recordPostSent(): void {
   stats.postsSent += 1;
+  saveStats();
+}
+
+/** Counts an AI reply without storing any conversation details. */
+export function recordAiReply(): void {
+  stats.aiReplies += 1;
+  saveStats();
+}
+
+/** Counts an AI failure without saving provider or conversation details. */
+export function recordAiFailure(): void {
+  stats.aiFailures += 1;
   saveStats();
 }
 

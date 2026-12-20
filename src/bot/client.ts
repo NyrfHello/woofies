@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits, Routes } from 'discord.js';
+import { Client, Events, GatewayIntentBits, Partials, Routes } from 'discord.js';
 import { Agent } from 'undici';
 import { settings } from '../settings.js';
 import { applyBotStatus } from './presence.js';
@@ -6,11 +6,12 @@ import { registerCommands } from './registerCommands.js';
 import { handleInteractionCreate } from './events/interactionCreate.js';
 import { startScheduler } from '../scheduler.js';
 import { logger } from '../utils/logger.js';
+import { handleMessageCreate } from './events/messageCreate.js';
 
 /**
  * Creates the Discord client and wires up all listeners.
- * We only need the "Guilds" intent because the bot only posts messages
- * and reads slash commands; it does not read normal chat messages.
+ * Message intents enable opt-in chat replies while keeping slash commands
+ * and scheduled posts available.
  */
 export function createClient(): Client {
   // Discord only allows 3 seconds to acknowledge a slash command. On a slow
@@ -22,7 +23,13 @@ export function createClient(): Client {
   });
 
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds],
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.DirectMessages,
+      GatewayIntentBits.MessageContent,
+    ],
+    partials: [Partials.Channel],
     rest: { agent: restAgent },
   });
 
@@ -52,6 +59,11 @@ export function createClient(): Client {
   });
 
   client.on(Events.InteractionCreate, handleInteractionCreate);
+  client.on(Events.MessageCreate, (message) => {
+    void handleMessageCreate(message, client).catch(() => {
+      logger.error('AI message handler failed');
+    });
+  });
   client.on(Events.Error, (error) => logger.error('Discord client error', error));
 
   return client;
