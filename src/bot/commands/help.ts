@@ -84,9 +84,8 @@ const commandDetails: Record<string, string> = {
 /** The help text is split into pages so each stays under Discord's limit. */
 const HELP_PAGES: string[] = [
   [
-    '**Woofies commands**',
+    '**Woofies commands — Posting**',
     '',
-    '**Posting**',
     '`/post` — send a random post from a configured subreddit',
     '`/randompost subreddit:<name>` — send a random post from any subreddit',
     '`/r subreddit:<name>` — short alias for `/randompost`',
@@ -97,8 +96,10 @@ const HELP_PAGES: string[] = [
     '`/postid id:<id>` — send a specific image post by its Reddit ID',
     '`/preview subreddit:<name>` — preview a random post without sending it',
     '`/lastpost` — show the most recently sent post',
+  ].join('\n'),
+  [
+    '**Woofies commands — Info**',
     '',
-    '**Info**',
     '`/ping` — check if the bot is online',
     '`/version` — show the bot version',
     '`/uptime` — show how long the bot has been online',
@@ -119,9 +120,10 @@ const HELP_PAGES: string[] = [
     '`/feedback` — where to report bugs or suggest ideas',
   ].join('\n'),
   [
-    '**Woofies commands**',
+    '**Woofies commands — Settings**',
     '',
-    '**Settings** (server admins / bot DM)',
+    'Server admins only in servers; allowed in the bot DM.',
+    '',
     '`/addsubreddit subreddit:<name>` — add a subreddit to the pool',
     '`/removesubreddit subreddit:<name>` — remove a subreddit from the pool',
     '`/setchannel channel:<#channel>` — choose the scheduled post channel',
@@ -133,8 +135,10 @@ const HELP_PAGES: string[] = [
     '`/resetstats` — reset anonymous stats and error history',
     '`/resetsettings` — reset all settings to .env defaults',
     '`/diagnose` — check channel, schedule, timezone, and archive setup',
+  ].join('\n'),
+  [
+    '**Woofies commands — Testing**',
     '',
-    '**Testing**',
     '`/testpost` — check posting permissions and send a test card',
   ].join('\n'),
 ];
