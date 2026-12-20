@@ -43,4 +43,6 @@ export const config = {
   channelId: requireEnv('DISCORD_CHANNEL_ID'),
   subreddits: parseSubreddits(process.env.SUBREDDITS),
   postCron: process.env.POST_CRON?.trim() || '0 */6 * * *',
+  statusText:
+    process.env.BOT_STATUS?.trim() || 'woofs at you cutely :3',
 };

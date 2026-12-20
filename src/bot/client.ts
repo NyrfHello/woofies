@@ -1,4 +1,5 @@
-import { Client, Events, GatewayIntentBits } from 'discord.js';
+import { ActivityType, Client, Events, GatewayIntentBits } from 'discord.js';
+import { config } from '../config';
 import { registerCommands } from './registerCommands';
 import { handleInteractionCreate } from './events/interactionCreate';
 import { startScheduler } from '../scheduler';
@@ -16,6 +17,22 @@ export function createClient(): Client {
 
   // Runs once, right after the bot successfully connects to Discord.
   client.once(Events.ClientReady, async (readyClient) => {
+    // Show a custom status under the bot's name, like a user's custom status.
+    try {
+      readyClient.user.setPresence({
+        status: 'online',
+        activities: [
+          {
+            name: 'Custom Status',
+            state: config.statusText,
+            type: ActivityType.Custom,
+          },
+        ],
+      });
+    } catch (error) {
+      logger.error('Could not set bot status', error);
+    }
+
     try {
       await registerCommands(readyClient);
       startScheduler(readyClient);

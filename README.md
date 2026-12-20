@@ -180,6 +180,7 @@ Delete `data/settings.json` to go back to the `.env` values.
 | `DISCORD_CHANNEL_ID`  | yes      | Default channel where scheduled posts are sent                     |
 | `SUBREDDITS`          | no       | Default comma-separated list, e.g. `antimeme,memes,meirl`          |
 | `POST_CRON`           | no       | Default cron schedule, `0 */6 * * *` (every 6 hours)               |
+| `BOT_STATUS`          | no       | Custom status text under the bot's name (default `woof woof at you cutely :3`) |
 
 Cron examples (test them at https://crontab.guru):
 
