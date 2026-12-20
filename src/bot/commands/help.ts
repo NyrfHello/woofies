@@ -164,7 +164,12 @@ export const helpCommand = {
         '`/poststats` — show post delivery and failure totals',
         '`/help command:<name>` — show details for one command',
         '`/feedback` — where to report bugs or suggest ideas',
-        '',
+      ].join('\n')
+    );
+
+    // Discord allows 2000 characters per message, so send the rest separately.
+    await interaction.followUp(
+      [
         '**Settings** (server admins / bot DM)',
         '`/addsubreddit subreddit:<name>` — add a subreddit to the pool',
         '`/removesubreddit subreddit:<name>` — remove a subreddit from the pool',
