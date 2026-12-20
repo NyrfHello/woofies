@@ -12,6 +12,11 @@ import {
   rememberConversationTurn,
 } from '../../ai/memory.js';
 import { AiError, generateReply, type ChatMessage } from '../../ai/provider.js';
+import {
+  getReplyDelayMs,
+  splitReply,
+  waitWhileTyping,
+} from '../../ai/response.js';
 import { recordAiFailure, recordAiReply } from '../../stats.js';
 import { logger } from '../../utils/logger.js';
 
@@ -61,21 +66,6 @@ function reserveRequest(userId: string, conversationKey: string): boolean {
   return true;
 }
 
-/** Splits text at a word boundary and keeps at most two Discord messages. */
-function splitReply(value: string): string[] {
-  const text = value
-    .replace(/@everyone|@here/gi, '@\u200beveryone')
-    .replace(/<@!?\d+>|<@&\d+>/g, '[mention removed]')
-    .trim()
-    .slice(0, config.ai.maxReplyChars);
-  if (!text) return [];
-  if (text.length <= 2000) return [text];
-
-  const firstSpace = text.lastIndexOf(' ', 2000);
-  const splitAt = firstSpace > 1000 ? firstSpace : 2000;
-  return [text.slice(0, splitAt).trim(), text.slice(splitAt).trim()].filter(Boolean);
-}
-
 /** Handles only the message triggers listed in the AI chat plan. */
 export async function handleMessageCreate(message: Message, client: Client): Promise<void> {
   if (!config.ai.enabled || !config.ai.apiKey || !config.ai.model) return;
@@ -117,10 +107,15 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
     prompt.push({ role: 'user', content: currentText });
     await channel.sendTyping();
     const response = await generateReply(prompt);
-    const chunks = splitReply(response);
+    const chunks = splitReply(response, config.ai.maxReplyChars);
     if (!chunks.length) throw new Error('Empty AI response');
 
     for (let index = 0; index < chunks.length; index += 1) {
+      await channel.sendTyping();
+      await waitWhileTyping(
+        getReplyDelayMs(chunks[index].length, config.ai.maxReplyChars),
+        () => channel.sendTyping()
+      );
       const options = {
         content: chunks[index],
         allowedMentions: { parse: [] as never[], repliedUser: false },

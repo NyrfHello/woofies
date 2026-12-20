@@ -9,6 +9,10 @@ import {
   rememberConversationTurn,
 } from '../../../ai/memory.js';
 import { generateReply, isAiConfigured } from '../../../ai/provider.js';
+import {
+  getReplyDelayMs,
+  splitReply,
+} from '../../../ai/response.js';
 import { recordAiFailure, recordAiReply } from '../../../stats.js';
 
 /**
@@ -64,15 +68,31 @@ export const woofCommand = {
 
       try {
         const history = getConversationHistory(conversationKey);
-        const reply = (await generateReply([
+        const response = await generateReply([
           ...history,
           { role: 'user', content: safeText },
-        ])).slice(0, config.ai.maxReplyChars);
+        ]);
+        const bubbles = splitReply(response, config.ai.maxReplyChars);
+        const reply = bubbles.join('\n');
+        if (!bubbles.length) {
+          bubbles.push('hmm, i got a little stuck there. try asking me again? ^w^');
+        }
 
-        await interaction.editReply({
-          content: reply || 'hmm, i got a little stuck there. try asking me again? ^w^',
-          allowedMentions: { parse: [] },
-        });
+        for (let index = 0; index < bubbles.length; index += 1) {
+          await new Promise((resolve) =>
+            setTimeout(
+              resolve,
+              getReplyDelayMs(bubbles[index].length, config.ai.maxReplyChars)
+            )
+          );
+          const replyOptions = {
+            content: bubbles[index],
+            allowedMentions: { parse: [] },
+            ephemeral: true,
+          };
+          if (index === 0) await interaction.editReply(replyOptions);
+          else await interaction.followUp(replyOptions);
+        }
         rememberConversationTurn(conversationKey, safeText, reply);
         recordAiReply();
       } catch {
