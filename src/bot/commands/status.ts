@@ -1,7 +1,6 @@
 import {
   ApplicationIntegrationType,
   InteractionContextType,
-  MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
@@ -30,9 +29,8 @@ export const statusCommand = {
       .map((name) => `r/${name}`)
       .join(', ');
 
-    await interaction.reply({
-      flags: MessageFlags.Ephemeral,
-      content: [
+    await interaction.reply(
+      [
         '**Woofies status**',
         `- Schedule: ${settings.paused ? 'paused' : 'active'}`,
         `- Cron: \`${settings.postCron}\``,
@@ -41,7 +39,7 @@ export const statusCommand = {
         '',
         'Admins can change these with `/addsubreddit`, `/removesubreddit`,',
         '`/setchannel`, `/setschedule`, `/pause`, and `/resume`.',
-      ].join('\n'),
-    });
+      ].join('\n')
+    );
   },
 };

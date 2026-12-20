@@ -1,7 +1,6 @@
 import {
   ApplicationIntegrationType,
   InteractionContextType,
-  MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
@@ -25,19 +24,21 @@ export const helpCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.reply({
-      flags: MessageFlags.Ephemeral,
-      content: [
+    await interaction.reply(
+      [
         '**Woofies commands**',
         '',
         '**Posting**',
         '`/post` — send a random post from a configured subreddit',
         '`/randompost subreddit:<name>` — send a random post from any subreddit',
+        '`/r subreddit:<name>` — short alias for `/randompost`',
         '`/postid id:<id>` — send a specific image post by its Reddit ID',
         '`/preview subreddit:<name>` — preview a random post without sending it',
         '',
         '**Info**',
         '`/ping` — check if the bot is online',
+        '`/version` — show the bot version',
+        '`/uptime` — show how long the bot has been online',
         '`/subreddits` — list the configured subreddits',
         '`/about` — what this bot is',
         '`/sources` — where posts come from',
@@ -55,7 +56,7 @@ export const helpCommand = {
         '',
         '**Testing**',
         '`/testpost` — check posting permissions and send a test card',
-      ].join('\n'),
-    });
+      ].join('\n')
+    );
   },
 };

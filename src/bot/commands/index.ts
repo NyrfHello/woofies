@@ -12,6 +12,7 @@ import { pingCommand } from './ping';
 import { postCommand } from './post';
 import { postIdCommand } from './postid';
 import { previewCommand } from './preview';
+import { rCommand } from './r';
 import { randomPostCommand } from './randompost';
 import { removeSubredditCommand } from './removesubreddit';
 import { resumeCommand } from './resume';
@@ -21,6 +22,8 @@ import { sourcesCommand } from './sources';
 import { statusCommand } from './status';
 import { subredditsCommand } from './subreddits';
 import { testPostCommand } from './testpost';
+import { uptimeCommand } from './uptime';
+import { versionCommand } from './version';
 
 /**
  * Every command has the same shape:
@@ -42,11 +45,14 @@ export const commands: Command[] = [
   pingCommand,
   postCommand,
   randomPostCommand,
+  rCommand,
   postIdCommand,
   previewCommand,
   subredditsCommand,
   helpCommand,
   aboutCommand,
+  versionCommand,
+  uptimeCommand,
   sourcesCommand,
   feedbackCommand,
   statusCommand,

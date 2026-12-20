@@ -34,6 +34,7 @@ You can also trigger a post by hand with the `/post` command at any time.
 src/
 ├── index.ts                      # Entry point: starts the bot
 ├── config.ts                     # Reads .env and exports default settings
+├── version.ts                    # Bot version shown by /version
 ├── settings.ts                   # Live settings saved to data/settings.json
 ├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
 ├── poster.ts                     # Builds the Components V2 post card and sends it to a channel
@@ -50,9 +51,12 @@ src/
     │   ├── postid.ts             # /postid <id>              - post a specific image by ID
     │   ├── preview.ts            # /preview <subreddit>      - preview without posting
     │   ├── randompost.ts         # /randompost <subreddit>   - post from any subreddit
+    │   ├── r.ts                  # /r <subreddit>            - short alias for /randompost
     │   ├── subreddits.ts         # /subreddits               - list configured subreddits
     │   ├── help.ts               # /help                     - list all commands
     │   ├── about.ts              # /about                    - what the bot is
+    │   ├── version.ts            # /version                  - show bot version
+    │   ├── uptime.ts             # /uptime                   - show online time
     │   ├── sources.ts            # /sources                  - where posts come from
     │   ├── feedback.ts           # /feedback                 - GitHub issues link
     │   ├── testpost.ts           # /testpost                 - admin test card
@@ -111,14 +115,21 @@ Rule of thumb for where to put code:
 
 All commands work in server channels, the bot's **direct messages**, and
 group DMs (with a user install). Use `/help` in Discord for a quick overview.
-Settings commands are limited to server admins (members with **Manage Server**)
-in a server, and the bot's own DM. `/status` works everywhere.
+Info commands (`/ping`, `/version`, `/uptime`, `/subreddits`, `/about`,
+`/sources`, `/status`, `/help`, `/feedback`) reply publicly so everyone in the
+channel or chat can see them. `/preview` and settings replies stay ephemeral
+(only the person using the command sees them). Settings commands are limited
+to server admins (members with **Manage Server**) in a server, and the bot's
+own DM.
 
 | Command | What it does |
 | --- | --- |
 | `/ping` | Shows the bot's latency (online check) |
+| `/version` | Shows the bot version |
+| `/uptime` | Shows how long the bot has been online |
 | `/post` | Sends a random post from a configured subreddit into the current channel or DM |
 | `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Picks randomly from up to 1000 recent posts, no upvote minimum. |
+| `/r subreddit:<name>` | Short alias for `/randompost`; works exactly the same |
 | `/postid id:<id>` | Sends a specific still-image post by its Reddit ID, e.g. `1yc78t8` |
 | `/preview subreddit:<name>` | Shows a candidate post in an ephemeral reply without posting it |
 | `/subreddits` | Lists the current subreddit pool |

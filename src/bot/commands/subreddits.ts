@@ -1,7 +1,6 @@
 import {
   ApplicationIntegrationType,
   InteractionContextType,
-  MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
@@ -30,9 +29,6 @@ export const subredditsCommand = {
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     const list = settings.subreddits.map((name) => `• r/${name}`).join('\n');
 
-    await interaction.reply({
-      content: `**Subreddits I pick from:**\n${list}`,
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(`**Subreddits I pick from:**\n${list}`);
   },
 };

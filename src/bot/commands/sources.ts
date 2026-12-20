@@ -1,7 +1,6 @@
 import {
   ApplicationIntegrationType,
   InteractionContextType,
-  MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
@@ -25,9 +24,8 @@ export const sourcesCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.reply({
-      flags: MessageFlags.Ephemeral,
-      content: [
+    await interaction.reply(
+      [
         '**Where posts come from**',
         '',
         'Woofies uses the free [Arctic Shift](https://arctic-shift.photon-reddit.com)',
@@ -40,7 +38,7 @@ export const sourcesCommand = {
         '',
         'Normal activity is not logged; only errors and anonymous command',
         'names are printed to the console.',
-      ].join('\n'),
-    });
+      ].join('\n')
+    );
   },
 };

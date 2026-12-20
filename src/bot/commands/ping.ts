@@ -1,7 +1,6 @@
 import {
   ApplicationIntegrationType,
   InteractionContextType,
-  MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
@@ -25,9 +24,8 @@ export const pingCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.reply({
-      content: `Pong! WebSocket latency: ${interaction.client.ws.ping}ms`,
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(
+      `Pong! WebSocket latency: ${interaction.client.ws.ping}ms`
+    );
   },
 };

@@ -1,7 +1,6 @@
 import {
   ApplicationIntegrationType,
   InteractionContextType,
-  MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
@@ -25,11 +24,9 @@ export const feedbackCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.reply({
-      flags: MessageFlags.Ephemeral,
-      content:
-        'Found a bug or have an idea? Open an issue on GitHub:\n' +
-        'https://github.com/NyrfHello/woofies/issues',
-    });
+    await interaction.reply(
+      'Found a bug or have an idea? Open an issue on GitHub:\n' +
+        'https://github.com/NyrfHello/woofies/issues'
+    );
   },
 };

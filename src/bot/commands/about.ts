@@ -1,7 +1,6 @@
 import {
   ApplicationIntegrationType,
   InteractionContextType,
-  MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
@@ -25,17 +24,16 @@ export const aboutCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.reply({
-      flags: MessageFlags.Ephemeral,
-      content: [
+    await interaction.reply(
+      [
         '**Woofies** is a small Discord bot that posts random Reddit image',
         'posts on a schedule and whenever you ask.',
         '',
-        '- Slash commands work in servers, the bot\'s DMs, and group DMs',
+        "- Slash commands work in servers, the bot's DMs, and group DMs",
         '- Built with TypeScript and discord.js v14',
         '- Posts come from the free Arctic Shift archive (see `/sources`)',
         '- Use `/help` to see all commands',
-      ].join('\n'),
-    });
+      ].join('\n')
+    );
   },
 };
