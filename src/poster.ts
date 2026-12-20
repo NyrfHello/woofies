@@ -19,6 +19,45 @@ import { getRandomPost, type RedditPost } from './reddit';
 const recentPostIds = new Set<string>();
 const MAX_REMEMBERED_POSTS = 100;
 
+/** The last post sent, kept in memory so /lastpost can show it. */
+export interface LastPostEntry {
+  post: RedditPost;
+  channelId: string | null;
+  sentAt: number;
+}
+
+let lastPostOverall: LastPostEntry | null = null;
+const lastPostByChannel = new Map<string, LastPostEntry>();
+
+/** Remembers a post that was just sent for /lastpost. */
+export function rememberLastPost(
+  post: RedditPost,
+  channelId: string | null
+): void {
+  const entry: LastPostEntry = {
+    post,
+    channelId,
+    sentAt: Date.now(),
+  };
+
+  lastPostOverall = entry;
+  if (channelId) {
+    lastPostByChannel.set(channelId, entry);
+  }
+}
+
+/** Gets the last post for a channel, falling back to the latest anywhere. */
+export function getLastPost(channelId: string | null): LastPostEntry | null {
+  if (channelId) {
+    const fromChannel = lastPostByChannel.get(channelId);
+    if (fromChannel) {
+      return fromChannel;
+    }
+  }
+
+  return lastPostOverall;
+}
+
 /** Picks one random item from an array. */
 function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)];
@@ -150,6 +189,7 @@ export async function sendRandomPostToChannel(
   }
 
   await channel.send(buildPostMessage(post));
+  rememberLastPost(post, channel.id);
   recordPostSent();
 
   return post;

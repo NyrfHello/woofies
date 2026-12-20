@@ -5,9 +5,14 @@ import type {
 } from 'discord.js';
 import { aboutCommand } from './about';
 import { addSubredditCommand } from './addsubreddit';
+import { changelogCommand } from './changelog';
 import { feedbackCommand } from './feedback';
+import { healthCommand } from './health';
 import { helpCommand } from './help';
+import { inviteCommand } from './invite';
+import { lastPostCommand } from './lastpost';
 import { logsCommand } from './logs';
+import { nextPostCommand } from './nextpost';
 import { pauseCommand } from './pause';
 import { pingCommand } from './ping';
 import { postCommand } from './post';
@@ -21,6 +26,7 @@ import { setChannelCommand } from './setchannel';
 import { setScheduleCommand } from './setschedule';
 import { sourcesCommand } from './sources';
 import { statusCommand } from './status';
+import { subredditInfoCommand } from './subredditinfo';
 import { subredditsCommand } from './subreddits';
 import { testPostCommand } from './testpost';
 import { uptimeCommand } from './uptime';
@@ -50,6 +56,12 @@ export const commands: Command[] = [
   postIdCommand,
   previewCommand,
   logsCommand,
+  healthCommand,
+  nextPostCommand,
+  inviteCommand,
+  changelogCommand,
+  lastPostCommand,
+  subredditInfoCommand,
   subredditsCommand,
   helpCommand,
   aboutCommand,

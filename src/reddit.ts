@@ -276,6 +276,64 @@ function toRedditPost(raw: any): RedditPost | null {
   };
 }
 
+export interface SubredditSummary {
+  /** How many recent posts the archive returned. */
+  checked: number;
+  /** How many of those are still-image posts Woofies could use. */
+  imagePosts: number;
+}
+
+/** Quick check used by /health to see if the archive API responds. */
+export async function checkArchiveHealth(): Promise<{
+  ok: boolean;
+  latencyMs: number;
+}> {
+  const startedAt = Date.now();
+
+  try {
+    const response = await fetch(
+      `${ARCTIC_SHIFT_URL}?subreddit=aww&limit=1&fields=id`,
+      {
+        headers: { 'User-Agent': USER_AGENT },
+        signal: AbortSignal.timeout(6000),
+      }
+    );
+
+    if (!response.ok) {
+      return { ok: false, latencyMs: Date.now() - startedAt };
+    }
+
+    const json: any = await response.json();
+    return {
+      ok: Array.isArray(json.data),
+      latencyMs: Date.now() - startedAt,
+    };
+  } catch {
+    return { ok: false, latencyMs: Date.now() - startedAt };
+  }
+}
+
+/** Checks whether a subreddit has recent image posts in the archive. */
+export async function getSubredditSummary(
+  subreddit: string
+): Promise<SubredditSummary | null> {
+  try {
+    const json = await fetchArcticShift(
+      `${ARCTIC_SHIFT_URL}?subreddit=${encodeURIComponent(subreddit)}` +
+        `&limit=${POSTS_PER_REQUEST}&sort=desc&fields=${SEARCH_FIELDS}`
+    );
+    const rawPosts = Array.isArray(json.data) ? json.data : [];
+    const imagePosts = rawPosts
+      .map(toRedditPost)
+      .filter((post: RedditPost | null) => post !== null).length;
+
+    return { checked: rawPosts.length, imagePosts };
+  } catch (error) {
+    logger.error('Could not fetch subreddit info', error);
+    return null;
+  }
+}
+
 /** Fetches one post by its Reddit ID. Returns null if missing or not a still image. */
 export async function getPostById(id: string): Promise<RedditPost | null> {
   try {

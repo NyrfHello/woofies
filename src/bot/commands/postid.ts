@@ -4,7 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { buildPostMessage } from '../../poster';
+import { buildPostMessage, rememberLastPost } from '../../poster';
 import { getPostById } from '../../reddit';
 import { recordPostSent } from '../../stats';
 
@@ -60,6 +60,7 @@ export const postIdCommand = {
       `Posted **${post.title}** from r/${post.subreddit}.`
     );
     await interaction.followUp(message);
+    rememberLastPost(post, interaction.channelId);
     recordPostSent();
   },
 };

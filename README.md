@@ -63,6 +63,12 @@ src/
     │   ├── testpost.ts           # /testpost                 - admin test card
     │   ├── status.ts             # /status                   - show current settings and errors
     │   ├── logs.ts               # /logs                     - show anonymous usage stats
+    │   ├── health.ts             # /health                   - Discord/scheduler/archive check
+    │   ├── nextpost.ts           # /nextpost                 - upcoming scheduled posts
+    │   ├── invite.ts             # /invite                   - install links
+    │   ├── changelog.ts          # /changelog                - recent updates
+    │   ├── lastpost.ts           # /lastpost                 - most recently sent post
+    │   ├── subredditinfo.ts      # /subredditinfo <name>     - check a subreddit
     │   ├── guards.ts             # Shared settings permission check
     │   ├── addsubreddit.ts       # /addsubreddit <name>      - add to the pool
     │   ├── removesubreddit.ts    # /removesubreddit <name>   - remove from the pool
@@ -117,8 +123,9 @@ Rule of thumb for where to put code:
 
 All commands work in server channels, the bot's **direct messages**, and
 group DMs (with a user install). Use `/help` in Discord for a quick overview.
-Info commands (`/ping`, `/version`, `/uptime`, `/subreddits`, `/about`,
-`/sources`, `/status`, `/logs`, `/help`, `/feedback`) reply publicly so everyone
+Info commands (`/ping`, `/version`, `/uptime`, `/health`, `/nextpost`,
+`/subreddits`, `/subredditinfo`, `/about`, `/sources`, `/changelog`, `/invite`,
+`/status`, `/logs`, `/lastpost`, `/help`, `/feedback`) reply publicly so everyone
 in the channel or chat can see them. `/preview` and settings replies stay
 ephemeral (only the person using the command sees them). Settings commands are
 limited to server admins (members with **Manage Server**) in a server, and the
@@ -129,13 +136,19 @@ bot's own DM.
 | `/ping` | Shows the bot's latency (online check) |
 | `/version` | Shows the bot version |
 | `/uptime` | Shows how long the bot has been online |
+| `/health` | Checks Discord latency, scheduler state, archive API reachability, and recent errors |
+| `/nextpost` | Shows the next 3 scheduled post times and target channel |
+| `/subredditinfo subreddit:<name>` | Checks recent posts from a subreddit and whether it has usable still-image posts |
+| `/lastpost` | Shows the latest post sent in this chat, or globally if this chat has none (in-memory, resets on restart) |
+| `/changelog` | Shows recent Woofies updates |
+| `/invite` | Shows links to add Woofies to your account or a server |
 | `/post` | Sends a random post from a configured subreddit into the current channel or DM |
 | `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme`. Accepts `name` or `r/name`. Picks randomly from up to 1000 recent posts, no upvote minimum. |
 | `/r subreddit:<name>` | Short alias for `/randompost`; works exactly the same |
 | `/postid id:<id>` | Sends a specific still-image post by its Reddit ID, e.g. `1yc78t8` |
 | `/preview subreddit:<name>` | Shows a candidate post in an ephemeral reply without posting it |
 | `/subreddits` | Lists the current subreddit pool |
-| `/help` | Lists all commands and examples |
+| `/help [command:<name>]` | Lists all commands, or shows detailed usage for one command |
 | `/about` | Short description of the bot |
 | `/sources` | Explains the Arctic Shift data source and how posts are picked |
 | `/feedback` | Provides a link to the GitHub issues page |

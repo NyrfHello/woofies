@@ -4,7 +4,11 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { fetchRandomPost, buildPostMessage } from '../../poster';
+import {
+  fetchRandomPost,
+  buildPostMessage,
+  rememberLastPost,
+} from '../../poster';
 import { recordPostSent } from '../../stats';
 
 /**
@@ -49,6 +53,7 @@ export async function sendRandomSubredditPost(
     `Posted **${post.title}** from r/${post.subreddit}.`
   );
   await interaction.followUp(message);
+  rememberLastPost(post, interaction.channelId);
   recordPostSent();
 }
 
