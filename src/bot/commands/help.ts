@@ -1,7 +1,12 @@
 import {
+  ActionRowBuilder,
   ApplicationIntegrationType,
+  ButtonBuilder,
+  ButtonStyle,
   InteractionContextType,
+  MessageFlags,
   SlashCommandBuilder,
+  type ButtonInteraction,
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { commandMap } from './index';
@@ -76,6 +81,123 @@ const commandDetails: Record<string, string> = {
     '`/testpost` — checks posting permissions and sends a test card (admin-only in servers).',
 };
 
+/** The help text is split into pages so each stays under Discord's limit. */
+const HELP_PAGES: string[] = [
+  [
+    '**Woofies commands**',
+    '',
+    '**Posting**',
+    '`/post` — send a random post from a configured subreddit',
+    '`/randompost subreddit:<name>` — send a random post from any subreddit',
+    '`/r subreddit:<name>` — short alias for `/randompost`',
+    '`/randomfrom subreddit:<name>` — same as `/randompost`',
+    '`/searchpost subreddit:<name> keyword:<text>` — random matching post',
+    '`/postfrom subreddit:<one> subreddit2:<two> ...` — pick from up to 5',
+    '`/shuffle` — another post from the previous subreddit',
+    '`/postid id:<id>` — send a specific image post by its Reddit ID',
+    '`/preview subreddit:<name>` — preview a random post without sending it',
+    '`/lastpost` — show the most recently sent post',
+    '',
+    '**Info**',
+    '`/ping` — check if the bot is online',
+    '`/version` — show the bot version',
+    '`/uptime` — show how long the bot has been online',
+    '`/health` — check Discord, scheduler, and archive status',
+    '`/nextpost` — show the next scheduled post times',
+    '`/subreddits` — list the configured subreddits',
+    '`/subredditinfo subreddit:<name>` — check if a subreddit is usable',
+    '`/about` — what this bot is',
+    '`/sources` — where posts come from',
+    '`/changelog` — recent Woofies updates',
+    '`/invite` — links to add Woofies to your account or server',
+    '`/status` — show current settings and pause state',
+    '`/logs` — show anonymous usage stats and recent errors',
+    '`/errors` — show recent generic errors',
+    '`/commandstats command:<name>` — show usage for one command',
+    '`/poststats` — show post delivery and failure totals',
+    '`/help command:<name>` — show details for one command',
+    '`/feedback` — where to report bugs or suggest ideas',
+  ].join('\n'),
+  [
+    '**Woofies commands**',
+    '',
+    '**Settings** (server admins / bot DM)',
+    '`/addsubreddit subreddit:<name>` — add a subreddit to the pool',
+    '`/removesubreddit subreddit:<name>` — remove a subreddit from the pool',
+    '`/setchannel channel:<#channel>` — choose the scheduled post channel',
+    '`/setschedule cron:<expression>` — change the cron schedule',
+    '`/settimezone timezone:<zone>` — change the timezone for schedules',
+    '`/setstatus text:<text>` — change the bot custom status',
+    '`/pause` — pause scheduled posts',
+    '`/resume` — resume scheduled posts',
+    '`/resetstats` — reset anonymous stats and error history',
+    '`/resetsettings` — reset all settings to .env defaults',
+    '`/diagnose` — check channel, schedule, timezone, and archive setup',
+    '',
+    '**Testing**',
+    '`/testpost` — check posting permissions and send a test card',
+  ].join('\n'),
+];
+
+/** Builds one help page with previous/next buttons. */
+function buildHelpPage(pageIndex: number) {
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`help:${pageIndex - 1}`)
+      .setLabel('<')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(pageIndex === 0),
+    new ButtonBuilder()
+      .setCustomId('help:page')
+      .setLabel(`Page ${pageIndex + 1} of ${HELP_PAGES.length}`)
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(true),
+    new ButtonBuilder()
+      .setCustomId(`help:${pageIndex + 1}`)
+      .setLabel('>')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(pageIndex === HELP_PAGES.length - 1)
+  );
+
+  return {
+    content: HELP_PAGES[pageIndex],
+    components: [row],
+  };
+}
+
+/** Handles the "<" and ">" buttons on a /help message. */
+export async function handleHelpButton(
+  interaction: ButtonInteraction
+): Promise<void> {
+  const match = /^help:(\d+)$/.exec(interaction.customId);
+
+  if (!match) {
+    return;
+  }
+
+  // Only the person who ran /help can change its page.
+  const ownerId = interaction.message.interactionMetadata?.user.id;
+  if (ownerId && ownerId !== interaction.user.id) {
+    await interaction.reply({
+      content: 'Only the person who used `/help` can change pages.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const pageIndex = Number(match[1]);
+
+  if (pageIndex < 0 || pageIndex >= HELP_PAGES.length) {
+    await interaction.reply({
+      content: 'That help page no longer exists. Use `/help` again.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  await interaction.update(buildHelpPage(pageIndex));
+}
+
 /**
  * /help
  * Lists every command, or shows details for one command.
@@ -129,63 +251,6 @@ export const helpCommand = {
       return;
     }
 
-    await interaction.reply(
-      [
-        '**Woofies commands**',
-        '',
-        '**Posting**',
-        '`/post` — send a random post from a configured subreddit',
-        '`/randompost subreddit:<name>` — send a random post from any subreddit',
-        '`/r subreddit:<name>` — short alias for `/randompost`',
-        '`/randomfrom subreddit:<name>` — same as `/randompost`',
-        '`/searchpost subreddit:<name> keyword:<text>` — random matching post',
-        '`/postfrom subreddit:<one> subreddit2:<two> ...` — pick from up to 5',
-        '`/shuffle` — another post from the previous subreddit',
-        '`/postid id:<id>` — send a specific image post by its Reddit ID',
-        '`/preview subreddit:<name>` — preview a random post without sending it',
-        '`/lastpost` — show the most recently sent post',
-        '',
-        '**Info**',
-        '`/ping` — check if the bot is online',
-        '`/version` — show the bot version',
-        '`/uptime` — show how long the bot has been online',
-        '`/health` — check Discord, scheduler, and archive status',
-        '`/nextpost` — show the next scheduled post times',
-        '`/subreddits` — list the configured subreddits',
-        '`/subredditinfo subreddit:<name>` — check if a subreddit is usable',
-        '`/about` — what this bot is',
-        '`/sources` — where posts come from',
-        '`/changelog` — recent Woofies updates',
-        '`/invite` — links to add Woofies to your account or server',
-        '`/status` — show current settings and pause state',
-        '`/logs` — show anonymous usage stats and recent errors',
-        '`/errors` — show recent generic errors',
-        '`/commandstats command:<name>` — show usage for one command',
-        '`/poststats` — show post delivery and failure totals',
-        '`/help command:<name>` — show details for one command',
-        '`/feedback` — where to report bugs or suggest ideas',
-      ].join('\n')
-    );
-
-    // Discord allows 2000 characters per message, so send the rest separately.
-    await interaction.followUp(
-      [
-        '**Settings** (server admins / bot DM)',
-        '`/addsubreddit subreddit:<name>` — add a subreddit to the pool',
-        '`/removesubreddit subreddit:<name>` — remove a subreddit from the pool',
-        '`/setchannel channel:<#channel>` — choose the scheduled post channel',
-        '`/setschedule cron:<expression>` — change the cron schedule',
-        '`/settimezone timezone:<zone>` — change the timezone for schedules',
-        '`/setstatus text:<text>` — change the bot custom status',
-        '`/pause` — pause scheduled posts',
-        '`/resume` — resume scheduled posts',
-        '`/resetstats` — reset anonymous stats and error history',
-        '`/resetsettings` — reset all settings to .env defaults',
-        '`/diagnose` — check channel, schedule, timezone, and archive setup',
-        '',
-        '**Testing**',
-        '`/testpost` — check posting permissions and send a test card',
-      ].join('\n')
-    );
+    await interaction.reply(buildHelpPage(0));
   },
 };

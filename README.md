@@ -166,7 +166,7 @@ bot's own DM.
 | `/postid id:<id>` | Sends a specific still-image post by its Reddit ID, e.g. `1yc78t8` |
 | `/preview subreddit:<name>` | Shows a candidate post in an ephemeral reply without posting it |
 | `/subreddits` | Lists the current subreddit pool |
-| `/help [command:<name>]` | Lists all commands, or shows detailed usage for one command |
+| `/help [command:<name>]` | Lists all commands with `<` / `>` page buttons, or shows detailed usage for one command |
 | `/about` | Short description of the bot |
 | `/sources` | Explains the Arctic Shift data source and how posts are picked |
 | `/feedback` | Provides a link to the GitHub issues page |

@@ -5,6 +5,7 @@ import {
 } from 'discord.js';
 import { recordCommandUse, recordError } from '../../stats';
 import { commandMap } from '../commands';
+import { handleHelpButton } from '../commands/help';
 import { logger } from '../../utils/logger';
 
 /**
@@ -30,7 +31,21 @@ function isExpiredInteractionError(error: unknown): boolean {
 export async function handleInteractionCreate(
   interaction: Interaction
 ): Promise<void> {
-  // Ignore anything that is not a slash command (buttons, selects, etc.)
+  // Handle the previous/next buttons on the /help message.
+  if (interaction.isButton()) {
+    if (interaction.customId.startsWith('help:')) {
+      try {
+        await handleHelpButton(interaction);
+      } catch (error) {
+        if (!isExpiredInteractionError(error)) {
+          logger.error('Help button failed', error);
+        }
+      }
+    }
+    return;
+  }
+
+  // Ignore anything that is not a slash command (selects, etc.)
   if (!interaction.isChatInputCommand()) {
     return;
   }

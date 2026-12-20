@@ -31,7 +31,7 @@ export const changelogCommand = {
         '- Added `/health`, `/nextpost`, `/invite`, `/changelog`, `/lastpost`, and `/subredditinfo`',
         '- Added `/searchpost`, `/postfrom`, `/randomfrom`, and `/shuffle`',
         '- Added `/diagnose`, `/resetsettings`, `/setstatus`, and `/settimezone`',
-        '- `/help` can now show details for one command',
+        '- `/help` can now show details for one command and has page buttons',
         '- Added anonymous `/logs`, `/errors`, `/commandstats`, `/poststats`, and `/resetstats`',
         '- `/status` now shows error details',
         '- Kept the Discord connection warm and handled expired interactions quietly',
