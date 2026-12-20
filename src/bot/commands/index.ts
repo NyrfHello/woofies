@@ -51,6 +51,7 @@ import { setTimezoneCommand } from './settings/settimezone.js';
 
 // Testing commands
 import { testPostCommand } from './testing/testpost.js';
+import { woofCommand } from './testing/woof.js';
 
 /**
  * Every command has the same shape:
@@ -116,6 +117,7 @@ export const commands: Command[] = [
 
   // Testing
   testPostCommand,
+  woofCommand,
 ];
 
 /** Quick lookup: command name -> command. Used when a command is used. */

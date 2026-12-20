@@ -79,6 +79,8 @@ const commandDetails: Record<string, string> = {
     '`/resetsettings` — resets all saved settings back to the .env defaults (admin-only in servers).',
   testpost:
     '`/testpost` — checks posting permissions and sends a test card (admin-only in servers).',
+  woof:
+    '`/woof` — first use says hi; later uses just woof back at you.',
 };
 
 /** The help text is split into pages so each stays under Discord's limit. */
@@ -140,6 +142,7 @@ const HELP_PAGES: string[] = [
     '**Woofies commands — Testing**',
     '',
     '`/testpost` — check posting permissions and send a test card',
+    '`/woof` — say hi to Woofies',
   ].join('\n'),
 ];
 
