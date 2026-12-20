@@ -6,6 +6,8 @@ import type {
 import { aboutCommand } from './about';
 import { addSubredditCommand } from './addsubreddit';
 import { changelogCommand } from './changelog';
+import { commandStatsCommand } from './commandstats';
+import { errorsCommand } from './errors';
 import { feedbackCommand } from './feedback';
 import { healthCommand } from './health';
 import { helpCommand } from './help';
@@ -17,10 +19,12 @@ import { pauseCommand } from './pause';
 import { pingCommand } from './ping';
 import { postCommand } from './post';
 import { postIdCommand } from './postid';
+import { postStatsCommand } from './poststats';
 import { previewCommand } from './preview';
 import { rCommand } from './r';
 import { randomPostCommand } from './randompost';
 import { removeSubredditCommand } from './removesubreddit';
+import { resetStatsCommand } from './resetstats';
 import { resumeCommand } from './resume';
 import { setChannelCommand } from './setchannel';
 import { setScheduleCommand } from './setschedule';
@@ -56,6 +60,9 @@ export const commands: Command[] = [
   postIdCommand,
   previewCommand,
   logsCommand,
+  errorsCommand,
+  commandStatsCommand,
+  postStatsCommand,
   healthCommand,
   nextPostCommand,
   inviteCommand,
@@ -76,6 +83,7 @@ export const commands: Command[] = [
   setScheduleCommand,
   pauseCommand,
   resumeCommand,
+  resetStatsCommand,
   testPostCommand,
 ];
 

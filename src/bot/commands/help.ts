@@ -30,6 +30,13 @@ const commandDetails: Record<string, string> = {
     '`/subredditinfo subreddit:<name>` — checks recent posts and whether Woofies can use a subreddit.',
   subreddits: '`/subreddits` — lists the subreddits in the scheduled post pool.',
   logs: '`/logs` — shows anonymous usage totals, server count, and recent errors.',
+  errors: '`/errors` — shows the newest generic error messages with timestamps.',
+  commandstats:
+    '`/commandstats command:<name>` — shows how many times one command was used.',
+  poststats:
+    '`/poststats` — shows posts sent, failed post fetches, and success rate.',
+  resetstats:
+    '`/resetstats` — clears anonymous usage counters and error history (admin-only in servers).',
   help: '`/help` — lists all commands. Use `/help command:<name>` for details on one command.',
   about: '`/about` — short description of Woofies.',
   version: '`/version` — shows the bot version.',
@@ -132,6 +139,9 @@ export const helpCommand = {
         '`/invite` — links to add Woofies to your account or server',
         '`/status` — show current settings and pause state',
         '`/logs` — show anonymous usage stats and recent errors',
+        '`/errors` — show recent generic errors',
+        '`/commandstats command:<name>` — show usage for one command',
+        '`/poststats` — show post delivery and failure totals',
         '`/help command:<name>` — show details for one command',
         '`/feedback` — where to report bugs or suggest ideas',
         '',
@@ -142,6 +152,7 @@ export const helpCommand = {
         '`/setschedule cron:<expression>` — change the cron schedule',
         '`/pause` — pause scheduled posts',
         '`/resume` — resume scheduled posts',
+        '`/resetstats` — reset anonymous stats and error history',
         '',
         '**Testing**',
         '`/testpost` — check posting permissions and send a test card',

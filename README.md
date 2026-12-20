@@ -63,6 +63,10 @@ src/
     │   ├── testpost.ts           # /testpost                 - admin test card
     │   ├── status.ts             # /status                   - show current settings and errors
     │   ├── logs.ts               # /logs                     - show anonymous usage stats
+    │   ├── errors.ts             # /errors                   - recent generic errors
+    │   ├── commandstats.ts       # /commandstats <name>      - usage count for one command
+    │   ├── poststats.ts          # /poststats                - post success/failure totals
+    │   ├── resetstats.ts         # /resetstats               - reset stats and errors
     │   ├── health.ts             # /health                   - Discord/scheduler/archive check
     │   ├── nextpost.ts           # /nextpost                 - upcoming scheduled posts
     │   ├── invite.ts             # /invite                   - install links
@@ -125,8 +129,9 @@ All commands work in server channels, the bot's **direct messages**, and
 group DMs (with a user install). Use `/help` in Discord for a quick overview.
 Info commands (`/ping`, `/version`, `/uptime`, `/health`, `/nextpost`,
 `/subreddits`, `/subredditinfo`, `/about`, `/sources`, `/changelog`, `/invite`,
-`/status`, `/logs`, `/lastpost`, `/help`, `/feedback`) reply publicly so everyone
-in the channel or chat can see them. `/preview` and settings replies stay
+`/status`, `/logs`, `/errors`, `/commandstats`, `/poststats`, `/lastpost`,
+`/help`, `/feedback`) reply publicly so everyone in the channel or chat can see
+them. `/preview` and settings replies stay
 ephemeral (only the person using the command sees them). Settings commands are
 limited to server admins (members with **Manage Server**) in a server, and the
 bot's own DM.
@@ -154,12 +159,16 @@ bot's own DM.
 | `/feedback` | Provides a link to the GitHub issues page |
 | `/status` | Shows the current schedule, channel, subreddit pool, pause state, sent/failed counts, and the latest error message |
 | `/logs` | Shows anonymous usage stats: server count, total commands used, `/r` and `/randompost` counts, per-command counts, posts sent, failed fetches, and the latest error |
+| `/errors` | Shows the newest generic error messages with timestamps (no names, links, or IDs) |
+| `/commandstats command:<name>` | Shows how many times one command has been used |
+| `/poststats` | Shows posts sent, failed post fetches, success rate, and stats start date |
 | `/addsubreddit subreddit:<name>` | Adds a subreddit to the pool used by `/post` and scheduled posts |
 | `/removesubreddit subreddit:<name>` | Removes a subreddit from the pool (keeps at least one) |
 | `/setchannel channel:<#channel>` | Chooses where scheduled posts are sent (checks bot permissions) |
 | `/setschedule cron:<expression>` | Changes the cron schedule, e.g. `0 */12 * * *` |
 | `/pause` | Pauses scheduled posts; manual commands still work |
 | `/resume` | Resumes scheduled posts |
+| `/resetstats` | Admin-only: resets anonymous counters and error history |
 | `/testpost` | Checks channel permissions and sends a test card (server admins only when used in a server) |
 
 ## Install to your account (user install)

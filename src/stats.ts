@@ -2,6 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { logger } from './utils/logger';
 
+export interface ErrorEntry {
+  /** Generic message text; never includes names, links, or IDs. */
+  message: string;
+  /** ISO timestamp of when the error happened. */
+  at: string;
+}
+
 /**
  * Anonymous aggregate counters shown by /logs and /status.
  * Nothing here identifies a user, server, channel, or subreddit.
@@ -19,9 +26,12 @@ export interface Stats {
   lastError: string | null;
   /** ISO timestamp of when lastError happened. */
   lastErrorAt: string | null;
+  /** The newest few generic error messages, oldest first. */
+  recentErrors: ErrorEntry[];
 }
 
 const STATS_FILE = path.join(process.cwd(), 'data', 'stats.json');
+const MAX_RECENT_ERRORS = 10;
 
 function createDefaultStats(): Stats {
   return {
@@ -31,6 +41,7 @@ function createDefaultStats(): Stats {
     postFetchFailures: 0,
     lastError: null,
     lastErrorAt: null,
+    recentErrors: [],
   };
 }
 
@@ -48,6 +59,7 @@ function readStats(): Stats {
 
     const raw = parsed as Record<string, unknown>;
     const commandUsage: Record<string, number> = {};
+    const recentErrors: ErrorEntry[] = [];
 
     if (raw.commandUsage && typeof raw.commandUsage === 'object') {
       for (const [name, count] of Object.entries(
@@ -55,6 +67,16 @@ function readStats(): Stats {
       )) {
         if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
           commandUsage[name] = Math.floor(count);
+        }
+      }
+    }
+
+    if (Array.isArray(raw.recentErrors)) {
+      for (const item of raw.recentErrors) {
+        if (!item || typeof item !== 'object') continue;
+        const entry = item as Record<string, unknown>;
+        if (typeof entry.message === 'string' && typeof entry.at === 'string') {
+          recentErrors.push({ message: entry.message, at: entry.at });
         }
       }
     }
@@ -76,6 +98,7 @@ function readStats(): Stats {
       lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
       lastErrorAt:
         typeof raw.lastErrorAt === 'string' ? raw.lastErrorAt : null,
+      recentErrors: recentErrors.slice(-MAX_RECENT_ERRORS),
     };
   } catch (error) {
     logger.error('Could not read stats; starting fresh', error);
@@ -123,8 +146,24 @@ export function recordPostFetchFailure(
 
 /** Records the latest generic error message for /status and /logs. */
 export function recordError(message: string): void {
+  const at = new Date().toISOString();
   stats.lastError = message;
-  stats.lastErrorAt = new Date().toISOString();
+  stats.lastErrorAt = at;
+  stats.recentErrors.push({ message, at });
+
+  if (stats.recentErrors.length > MAX_RECENT_ERRORS) {
+    stats.recentErrors.splice(
+      0,
+      stats.recentErrors.length - MAX_RECENT_ERRORS
+    );
+  }
+
+  saveStats();
+}
+
+/** Clears all saved anonymous counters and error history. */
+export function resetStats(): void {
+  Object.assign(stats, createDefaultStats());
   saveStats();
 }
 
