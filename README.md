@@ -3,7 +3,7 @@
 A Discord bot that posts random Reddit image posts to a channel on a schedule
 (by default: 4 times a day, every 6 hours).
 
-Built mostly with TypeScript (about 80%) and some plain JavaScript (about 20%),
+Built mostly with TypeScript and some plain JavaScript,
 using [discord.js v14](https://discord.js.org/) and
 [node-cron](https://www.npmjs.com/package/node-cron). No Reddit API key needed:
 posts come from the free [Arctic Shift](https://arctic-shift.photon-reddit.com)
