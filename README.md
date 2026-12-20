@@ -197,6 +197,7 @@ bot's own DM.
 | `/resetsettings` | Admin-only: resets all saved settings back to the `.env` defaults |
 | `/diagnose` | Admin-only: checks the scheduled channel, cron, timezone, archive API, and last error |
 | `/testpost` | Checks channel permissions and sends a test card (server admins only when used in a server) |
+| `/woof [message:<text>]` | Says hi, or privately asks Woofies a question with the message option |
 
 ## Install to your account (user install)
 

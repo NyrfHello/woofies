@@ -80,7 +80,7 @@ const commandDetails: Record<string, string> = {
   testpost:
     '`/testpost` — checks posting permissions and sends a test card (admin-only in servers).',
   woof:
-    '`/woof` — first use says hi; later uses just woof back at you.',
+    '`/woof [message:<text>]` — say hi, or ask Woofies a question with the message option.',
 };
 
 /** The help text is split into pages so each stays under Discord's limit. */
@@ -142,7 +142,7 @@ const HELP_PAGES: string[] = [
     '**Woofies commands — Testing**',
     '',
     '`/testpost` — check posting permissions and send a test card',
-    '`/woof` — say hi to Woofies',
+    '`/woof [message:<text>]` — say hi or privately chat with Woofies',
   ].join('\n'),
 ];
 
