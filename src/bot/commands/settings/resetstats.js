@@ -3,10 +3,9 @@ import {
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
-import { resetStats } from '../../../stats';
-import { ensureSettingsAccess } from '../guards';
+import { resetStats } from '../../../stats.js';
+import { ensureSettingsAccess } from '../guards.js';
 
 /**
  * /resetstats
@@ -26,7 +25,7 @@ export const resetStatsCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     if (!(await ensureSettingsAccess(interaction))) {
       return;
     }

@@ -3,10 +3,9 @@ import {
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
-import { saveSettings, settings } from '../../../settings';
-import { ensureSettingsAccess } from '../guards';
+import { saveSettings, settings } from '../../../settings.js';
+import { ensureSettingsAccess } from '../guards.js';
 
 /**
  * /addsubreddit <subreddit>
@@ -32,7 +31,7 @@ export const addSubredditCommand = {
         .setRequired(true)
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     if (!(await ensureSettingsAccess(interaction))) {
       return;
     }

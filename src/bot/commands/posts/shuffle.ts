@@ -9,8 +9,8 @@ import {
   fetchRandomPost,
   getLastPost,
   rememberLastPost,
-} from '../../../poster';
-import { recordPostSent } from '../../../stats';
+} from '../../../poster.js';
+import { recordPostSent } from '../../../stats.js';
 
 /**
  * /shuffle

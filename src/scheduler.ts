@@ -1,9 +1,9 @@
 import cron, { type ScheduledTask } from 'node-cron';
 import type { Client } from 'discord.js';
-import { sendRandomPost } from './poster';
-import { settings } from './settings';
-import { recordError } from './stats';
-import { logger } from './utils/logger';
+import { sendRandomPost } from './poster.js';
+import { settings } from './settings.js';
+import { recordError } from './stats.js';
+import { logger } from './utils/logger.js';
 
 let client: Client | null = null;
 let task: ScheduledTask | null = null;

@@ -4,9 +4,9 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { buildPostMessage, rememberLastPost } from '../../../poster';
-import { getPostById } from '../../../reddit';
-import { recordPostSent } from '../../../stats';
+import { buildPostMessage, rememberLastPost } from '../../../poster.js';
+import { getPostById } from '../../../reddit.js';
+import { recordPostSent } from '../../../stats.js';
 
 /**
  * /postid <id>

@@ -4,7 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { BOT_VERSION } from '../../../version';
+import { BOT_VERSION } from '../../../version.js';
 
 /**
  * /changelog

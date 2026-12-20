@@ -1,6 +1,6 @@
-import { createClient } from './bot/client';
-import { config } from './config';
-import { logger } from './utils/logger';
+import { createClient } from './bot/client.js';
+import { config } from './config.js';
+import { logger } from './utils/logger.js';
 
 /**
  * Entry point. Run with:

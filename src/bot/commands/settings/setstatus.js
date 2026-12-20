@@ -3,11 +3,10 @@ import {
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
-import { applyBotStatus } from '../../presence';
-import { saveSettings, settings } from '../../../settings';
-import { ensureSettingsAccess } from '../guards';
+import { applyBotStatus } from '../../presence.js';
+import { saveSettings, settings } from '../../../settings.js';
+import { ensureSettingsAccess } from '../guards.js';
 
 /**
  * /setstatus <text>
@@ -33,7 +32,7 @@ export const setStatusCommand = {
         .setRequired(true)
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     if (!(await ensureSettingsAccess(interaction))) {
       return;
     }

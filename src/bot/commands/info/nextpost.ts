@@ -5,7 +5,7 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import cronParser from 'cron-parser';
-import { settings } from '../../../settings';
+import { settings } from '../../../settings.js';
 
 /**
  * /nextpost

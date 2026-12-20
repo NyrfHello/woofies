@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { config } from './config';
-import { logger } from './utils/logger';
+import { config } from './config.js';
+import { logger } from './utils/logger.js';
 
 /**
  * Bot settings that can be changed from Discord with slash commands.

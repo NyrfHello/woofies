@@ -3,12 +3,11 @@ import {
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
-import { applyBotStatus } from '../../presence';
-import { reschedule } from '../../../scheduler';
-import { resetSettings, settings } from '../../../settings';
-import { ensureSettingsAccess } from '../guards';
+import { applyBotStatus } from '../../presence.js';
+import { reschedule } from '../../../scheduler.js';
+import { resetSettings, settings } from '../../../settings.js';
+import { ensureSettingsAccess } from '../guards.js';
 
 /**
  * /resetsettings
@@ -28,7 +27,7 @@ export const resetSettingsCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     if (!(await ensureSettingsAccess(interaction))) {
       return;
     }

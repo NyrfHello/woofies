@@ -3,10 +3,10 @@ import {
   type Interaction,
   type InteractionReplyOptions,
 } from 'discord.js';
-import { recordCommandUse, recordError } from '../../stats';
-import { commandMap } from '../commands';
-import { handleHelpButton } from '../commands/info/help';
-import { logger } from '../../utils/logger';
+import { recordCommandUse, recordError } from '../../stats.js';
+import { commandMap } from '../commands/index.js';
+import { handleHelpButton } from '../commands/info/help.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Returns true if Discord no longer accepts a response to this interaction.

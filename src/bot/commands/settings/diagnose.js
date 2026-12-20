@@ -3,13 +3,12 @@ import {
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 import cron from 'node-cron';
-import { checkArchiveHealth } from '../../../reddit';
-import { normalizeTimezone, settings } from '../../../settings';
-import { formatLastError } from '../../../stats';
-import { ensureSettingsAccess } from '../guards';
+import { checkArchiveHealth } from '../../../reddit.js';
+import { normalizeTimezone, settings } from '../../../settings.js';
+import { formatLastError } from '../../../stats.js';
+import { ensureSettingsAccess } from '../guards.js';
 
 /**
  * /diagnose
@@ -29,7 +28,7 @@ export const diagnoseCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     if (!(await ensureSettingsAccess(interaction))) {
       return;
     }

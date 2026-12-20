@@ -5,10 +5,9 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
-import { saveSettings, settings } from '../../../settings';
-import { ensureSettingsAccess } from '../guards';
+import { saveSettings, settings } from '../../../settings.js';
+import { ensureSettingsAccess } from '../guards.js';
 
 /**
  * /setchannel <channel>
@@ -35,7 +34,7 @@ export const setChannelCommand = {
         .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     if (!(await ensureSettingsAccess(interaction))) {
       return;
     }

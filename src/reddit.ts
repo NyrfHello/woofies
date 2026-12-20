@@ -1,5 +1,5 @@
-import { recordPostFetchFailure } from './stats';
-import { logger } from './utils/logger';
+import { recordPostFetchFailure } from './stats.js';
+import { logger } from './utils/logger.js';
 
 /**
  * A Reddit post, trimmed down to only the fields the bot needs.

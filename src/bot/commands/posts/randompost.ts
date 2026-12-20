@@ -8,8 +8,8 @@ import {
   fetchRandomPost,
   buildPostMessage,
   rememberLastPost,
-} from '../../../poster';
-import { recordPostSent } from '../../../stats';
+} from '../../../poster.js';
+import { recordPostSent } from '../../../stats.js';
 
 /**
  * Shared code for /randompost and its short alias /r.

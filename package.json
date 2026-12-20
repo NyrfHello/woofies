@@ -2,6 +2,7 @@
   "name": "woofies",
   "version": "1.0.0",
   "description": "A Discord bot that posts random Reddit posts on a schedule.",
+  "type": "module",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",

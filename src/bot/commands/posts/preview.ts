@@ -5,7 +5,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { previewRandomPost } from '../../../poster';
+import { previewRandomPost } from '../../../poster.js';
 
 /**
  * /preview <subreddit>

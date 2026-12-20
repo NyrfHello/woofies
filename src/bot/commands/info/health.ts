@@ -4,9 +4,9 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { checkArchiveHealth } from '../../../reddit';
-import { settings } from '../../../settings';
-import { formatLastError, stats } from '../../../stats';
+import { checkArchiveHealth } from '../../../reddit.js';
+import { settings } from '../../../settings.js';
+import { formatLastError, stats } from '../../../stats.js';
 
 /**
  * /health

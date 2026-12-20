@@ -5,52 +5,52 @@ import type {
 } from 'discord.js';
 
 // Posting commands
-import { lastPostCommand } from './posts/lastpost';
-import { postCommand } from './posts/post';
-import { postFromCommand } from './posts/postfrom';
-import { postIdCommand } from './posts/postid';
-import { previewCommand } from './posts/preview';
-import { rCommand } from './posts/r';
-import { randomFromCommand } from './posts/randomfrom';
-import { randomPostCommand } from './posts/randompost';
-import { searchPostCommand } from './posts/searchpost';
-import { shuffleCommand } from './posts/shuffle';
+import { lastPostCommand } from './posts/lastpost.js';
+import { postCommand } from './posts/post.js';
+import { postFromCommand } from './posts/postfrom.js';
+import { postIdCommand } from './posts/postid.js';
+import { previewCommand } from './posts/preview.js';
+import { rCommand } from './posts/r.js';
+import { randomFromCommand } from './posts/randomfrom.js';
+import { randomPostCommand } from './posts/randompost.js';
+import { searchPostCommand } from './posts/searchpost.js';
+import { shuffleCommand } from './posts/shuffle.js';
 
 // Info commands
-import { aboutCommand } from './info/about';
-import { changelogCommand } from './info/changelog';
-import { commandStatsCommand } from './info/commandstats';
-import { errorsCommand } from './info/errors';
-import { feedbackCommand } from './info/feedback';
-import { healthCommand } from './info/health';
-import { helpCommand } from './info/help';
-import { inviteCommand } from './info/invite';
-import { logsCommand } from './info/logs';
-import { nextPostCommand } from './info/nextpost';
-import { pingCommand } from './info/ping';
-import { postStatsCommand } from './info/poststats';
-import { sourcesCommand } from './info/sources';
-import { statusCommand } from './info/status';
-import { subredditInfoCommand } from './info/subredditinfo';
-import { subredditsCommand } from './info/subreddits';
-import { uptimeCommand } from './info/uptime';
-import { versionCommand } from './info/version';
+import { aboutCommand } from './info/about.js';
+import { changelogCommand } from './info/changelog.js';
+import { commandStatsCommand } from './info/commandstats.js';
+import { errorsCommand } from './info/errors.js';
+import { feedbackCommand } from './info/feedback.js';
+import { healthCommand } from './info/health.js';
+import { helpCommand } from './info/help.js';
+import { inviteCommand } from './info/invite.js';
+import { logsCommand } from './info/logs.js';
+import { nextPostCommand } from './info/nextpost.js';
+import { pingCommand } from './info/ping.js';
+import { postStatsCommand } from './info/poststats.js';
+import { sourcesCommand } from './info/sources.js';
+import { statusCommand } from './info/status.js';
+import { subredditInfoCommand } from './info/subredditinfo.js';
+import { subredditsCommand } from './info/subreddits.js';
+import { uptimeCommand } from './info/uptime.js';
+import { versionCommand } from './info/version.js';
 
 // Settings commands
-import { addSubredditCommand } from './settings/addsubreddit';
-import { diagnoseCommand } from './settings/diagnose';
-import { pauseCommand } from './settings/pause';
-import { removeSubredditCommand } from './settings/removesubreddit';
-import { resetSettingsCommand } from './settings/resetsettings';
-import { resetStatsCommand } from './settings/resetstats';
-import { resumeCommand } from './settings/resume';
-import { setChannelCommand } from './settings/setchannel';
-import { setScheduleCommand } from './settings/setschedule';
-import { setStatusCommand } from './settings/setstatus';
-import { setTimezoneCommand } from './settings/settimezone';
+import { addSubredditCommand } from './settings/addsubreddit.js';
+import { diagnoseCommand } from './settings/diagnose.js';
+import { pauseCommand } from './settings/pause.js';
+import { removeSubredditCommand } from './settings/removesubreddit.js';
+import { resetSettingsCommand } from './settings/resetsettings.js';
+import { resetStatsCommand } from './settings/resetstats.js';
+import { resumeCommand } from './settings/resume.js';
+import { setChannelCommand } from './settings/setchannel.js';
+import { setScheduleCommand } from './settings/setschedule.js';
+import { setStatusCommand } from './settings/setstatus.js';
+import { setTimezoneCommand } from './settings/settimezone.js';
 
 // Testing commands
-import { testPostCommand } from './testing/testpost';
+import { testPostCommand } from './testing/testpost.js';
 
 /**
  * Every command has the same shape:

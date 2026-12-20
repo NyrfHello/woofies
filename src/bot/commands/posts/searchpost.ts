@@ -8,8 +8,8 @@ import {
   buildPostMessage,
   fetchSearchPost,
   rememberLastPost,
-} from '../../../poster';
-import { recordPostSent } from '../../../stats';
+} from '../../../poster.js';
+import { recordPostSent } from '../../../stats.js';
 
 /**
  * /searchpost <subreddit> <keyword>

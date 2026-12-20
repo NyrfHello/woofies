@@ -4,7 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { settings } from '../../../settings';
+import { settings } from '../../../settings.js';
 
 /**
  * /subreddits

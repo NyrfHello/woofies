@@ -7,13 +7,13 @@ import {
   TextDisplayBuilder,
   type SendableChannels,
 } from 'discord.js';
-import { settings } from './settings';
-import { recordPostSent } from './stats';
+import { settings } from './settings.js';
+import { recordPostSent } from './stats.js';
 import {
   getRandomPost,
   searchRandomPost,
   type RedditPost,
-} from './reddit';
+} from './reddit.js';
 
 /**
  * IDs of posts we already sent. Used to avoid posting the same meme twice.

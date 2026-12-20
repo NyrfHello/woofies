@@ -4,13 +4,13 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { settings } from '../../../settings';
-import { recordPostSent } from '../../../stats';
+import { settings } from '../../../settings.js';
+import { recordPostSent } from '../../../stats.js';
 import {
   buildPostMessage,
   fetchConfiguredRandomPost,
   rememberLastPost,
-} from '../../../poster';
+} from '../../../poster.js';
 
 /**
  * /post

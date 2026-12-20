@@ -4,9 +4,8 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
-import { buildTestMessage } from '../../../poster';
+import { buildTestMessage } from '../../../poster.js';
 
 /**
  * /testpost
@@ -27,7 +26,7 @@ export const testPostCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     // Server admins only. DMs and group DMs have no server roles to check.
     if (
       interaction.inGuild() &&

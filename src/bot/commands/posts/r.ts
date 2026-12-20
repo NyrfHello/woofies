@@ -3,7 +3,7 @@ import {
   InteractionContextType,
   SlashCommandBuilder,
 } from 'discord.js';
-import { sendRandomSubredditPost } from './randompost';
+import { sendRandomSubredditPost } from './randompost.js';
 
 /**
  * /r <subreddit>

@@ -1,11 +1,11 @@
 import { Client, Events, GatewayIntentBits, Routes } from 'discord.js';
 import { Agent } from 'undici';
-import { settings } from '../settings';
-import { applyBotStatus } from './presence';
-import { registerCommands } from './registerCommands';
-import { handleInteractionCreate } from './events/interactionCreate';
-import { startScheduler } from '../scheduler';
-import { logger } from '../utils/logger';
+import { settings } from '../settings.js';
+import { applyBotStatus } from './presence.js';
+import { registerCommands } from './registerCommands.js';
+import { handleInteractionCreate } from './events/interactionCreate.js';
+import { startScheduler } from '../scheduler.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * Creates the Discord client and wires up all listeners.

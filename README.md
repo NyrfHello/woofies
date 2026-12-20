@@ -3,7 +3,8 @@
 A Discord bot that posts random Reddit image posts to a channel on a schedule
 (by default: 4 times a day, every 6 hours).
 
-Built with TypeScript, [discord.js v14](https://discord.js.org/), and
+Built mostly with TypeScript (about 80%) and some plain JavaScript (about 20%),
+using [discord.js v14](https://discord.js.org/) and
 [node-cron](https://www.npmjs.com/package/node-cron). No Reddit API key needed:
 posts come from the free [Arctic Shift](https://arctic-shift.photon-reddit.com)
 Reddit archive API.
@@ -79,23 +80,26 @@ src/
     │   │   ├── poststats.ts      # /poststats
     │   │   ├── help.ts           # /help
     │   │   └── feedback.ts       # /feedback
-    │   ├── settings/             # Admin and settings commands
-    │   │   ├── addsubreddit.ts   # /addsubreddit
-    │   │   ├── removesubreddit.ts # /removesubreddit
-    │   │   ├── setchannel.ts     # /setchannel
-    │   │   ├── setschedule.ts    # /setschedule
-    │   │   ├── settimezone.ts    # /settimezone
-    │   │   ├── setstatus.ts      # /setstatus
-    │   │   ├── pause.ts          # /pause
-    │   │   ├── resume.ts         # /resume
-    │   │   ├── resetstats.ts     # /resetstats
-    │   │   ├── resetsettings.ts  # /resetsettings
-    │   │   └── diagnose.ts       # /diagnose
-    │   └── testing/              # Test commands
-    │       └── testpost.ts       # /testpost
+    │   ├── settings/             # Admin and settings commands (JavaScript)
+    │   │   ├── addsubreddit.js   # /addsubreddit
+    │   │   ├── removesubreddit.js # /removesubreddit
+    │   │   ├── setchannel.js     # /setchannel
+    │   │   ├── setschedule.js    # /setschedule
+    │   │   ├── settimezone.js    # /settimezone
+    │   │   ├── setstatus.js      # /setstatus
+    │   │   ├── pause.js          # /pause
+    │   │   ├── resume.js         # /resume
+    │   │   ├── resetstats.js     # /resetstats
+    │   │   ├── resetsettings.js  # /resetsettings
+    │   │   └── diagnose.js       # /diagnose
+    │   └── testing/              # Test commands (JavaScript)
+    │       └── testpost.js       # /testpost
     └── events/
         └── interactionCreate.ts  # Finds and runs the command that was used
 ```
+
+The core bot and most commands are TypeScript (`.ts`). The settings and testing
+commands are plain JavaScript (`.js`). Both types build together into `dist/`.
 
 Rule of thumb for where to put code:
 

@@ -9,7 +9,7 @@ import {
   type ButtonInteraction,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { commandMap } from '../index';
+import { commandMap } from '../index.js';
 
 /** Extra usage help shown by /help command:<name>. */
 const commandDetails: Record<string, string> = {

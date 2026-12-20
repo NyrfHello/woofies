@@ -4,8 +4,8 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { formatLastError, stats } from '../../../stats';
-import { settings } from '../../../settings';
+import { formatLastError, stats } from '../../../stats.js';
+import { settings } from '../../../settings.js';
 
 /**
  * /status

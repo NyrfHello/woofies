@@ -1,6 +1,6 @@
 import { REST, Routes, type Client } from 'discord.js';
-import { commands } from './commands';
-import { config } from '../config';
+import { commands } from './commands/index.js';
+import { config } from '../config.js';
 
 /**
  * Tells Discord about our slash commands.

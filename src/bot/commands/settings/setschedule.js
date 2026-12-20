@@ -3,12 +3,11 @@ import {
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 import cron from 'node-cron';
-import { reschedule } from '../../../scheduler';
-import { saveSettings, settings } from '../../../settings';
-import { ensureSettingsAccess } from '../guards';
+import { reschedule } from '../../../scheduler.js';
+import { saveSettings, settings } from '../../../settings.js';
+import { ensureSettingsAccess } from '../guards.js';
 
 /**
  * /setschedule <cron>
@@ -34,7 +33,7 @@ export const setScheduleCommand = {
         .setRequired(true)
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     if (!(await ensureSettingsAccess(interaction))) {
       return;
     }

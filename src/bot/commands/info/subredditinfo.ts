@@ -4,8 +4,8 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { getSubredditSummary } from '../../../reddit';
-import { settings } from '../../../settings';
+import { getSubredditSummary } from '../../../reddit.js';
+import { settings } from '../../../settings.js';
 
 /**
  * /subredditinfo <subreddit>

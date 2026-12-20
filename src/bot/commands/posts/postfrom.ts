@@ -8,8 +8,8 @@ import {
   buildPostMessage,
   fetchRandomPost,
   rememberLastPost,
-} from '../../../poster';
-import { recordPostSent } from '../../../stats';
+} from '../../../poster.js';
+import { recordPostSent } from '../../../stats.js';
 
 /**
  * /postfrom
