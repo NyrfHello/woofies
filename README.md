@@ -44,6 +44,7 @@ src/
 │   └── logger.ts                 # Tiny timestamped console logger
 └── bot/
     ├── client.ts                 # Creates the Discord client, wires events
+    ├── presence.ts               # Sets the bot custom status
     ├── registerCommands.ts       # Registers slash commands with Discord
     ├── commands/
     │   ├── index.ts              # List of all commands (add new ones here)
@@ -82,6 +83,10 @@ src/
     │   ├── removesubreddit.ts    # /removesubreddit <name>   - remove from the pool
     │   ├── setchannel.ts         # /setchannel <channel>     - scheduled post channel
     │   ├── setschedule.ts        # /setschedule <cron>       - change cron schedule
+    │   ├── settimezone.ts        # /settimezone <zone>       - change schedule timezone
+    │   ├── setstatus.ts          # /setstatus <text>         - change bot custom status
+    │   ├── diagnose.ts           # /diagnose                 - check setup and archive
+    │   ├── resetsettings.ts      # /resetsettings            - reset settings to .env
     │   ├── pause.ts              # /pause                    - pause scheduled posts
     │   └── resume.ts             # /resume                   - resume scheduled posts
     └── events/
@@ -174,9 +179,13 @@ bot's own DM.
 | `/removesubreddit subreddit:<name>` | Removes a subreddit from the pool (keeps at least one) |
 | `/setchannel channel:<#channel>` | Chooses where scheduled posts are sent (checks bot permissions) |
 | `/setschedule cron:<expression>` | Changes the cron schedule, e.g. `0 */12 * * *` |
+| `/settimezone timezone:<zone>` | Admin-only: changes the timezone used by scheduled posts, e.g. `UTC` or `Europe/London` |
+| `/setstatus text:<text>` | Admin-only: changes the custom status shown under the bot's name |
 | `/pause` | Pauses scheduled posts; manual commands still work |
 | `/resume` | Resumes scheduled posts |
 | `/resetstats` | Admin-only: resets anonymous counters and error history |
+| `/resetsettings` | Admin-only: resets all saved settings back to the `.env` defaults |
+| `/diagnose` | Admin-only: checks the scheduled channel, cron, timezone, archive API, and last error |
 | `/testpost` | Checks channel permissions and sends a test card (server admins only when used in a server) |
 
 ## Install to your account (user install)
@@ -214,9 +223,10 @@ limitation). Scheduled posts still go to the configured channel (from
 ## Configuration (`.env` and saved settings)
 
 `.env` provides the starting defaults. Changes made with `/addsubreddit`,
-`/removesubreddit`, `/setchannel`, `/setschedule`, `/pause`, and `/resume` are
-saved to `data/settings.json` (ignored by git) and override those defaults.
-Delete `data/settings.json` to go back to the `.env` values.
+`/removesubreddit`, `/setchannel`, `/setschedule`, `/settimezone`,
+`/setstatus`, `/pause`, and `/resume` are saved to `data/settings.json`
+(ignored by git) and override those defaults. Delete `data/settings.json` or
+use `/resetsettings` to go back to the `.env` values.
 
 | Variable              | Required | Description                                                        |
 | --------------------- | -------- | ------------------------------------------------------------------ |
@@ -224,6 +234,7 @@ Delete `data/settings.json` to go back to the `.env` values.
 | `DISCORD_CHANNEL_ID`  | yes      | Default channel where scheduled posts are sent                     |
 | `SUBREDDITS`          | no       | Default comma-separated list, e.g. `antimeme,memes,meirl`          |
 | `POST_CRON`           | no       | Default cron schedule, `0 */6 * * *` (every 6 hours)               |
+| `TIMEZONE`            | no       | Default IANA timezone for cron and `/nextpost`, e.g. `UTC` (defaults to the system timezone) |
 | `BOT_STATUS`          | no       | Custom status text under the bot's name (default `woof woof at you cutely :3`) |
 
 Cron examples (test them at https://crontab.guru):

@@ -35,6 +35,7 @@ export const statusCommand = {
         '**Woofies status**',
         `- Schedule: ${settings.paused ? 'paused' : 'active'}`,
         `- Cron: \`${settings.postCron}\``,
+        `- Timezone: \`${settings.timezone}\``,
         `- Channel: <#${settings.channelId}>`,
         `- Subreddits (${settings.subreddits.length}): ${subreddits}`,
         `- Posts sent: ${stats.postsSent}`,
@@ -42,8 +43,8 @@ export const statusCommand = {
         `- Last error: ${formatLastError()}`,
         '',
         'Admins can change these with `/addsubreddit`, `/removesubreddit`,',
-        '`/setchannel`, `/setschedule`, `/pause`, and `/resume`.',
-        'Use `/logs` for anonymous usage stats.',
+        '`/setchannel`, `/setschedule`, `/settimezone`, `/setstatus`, `/pause`,',
+        'and `/resume`. Use `/diagnose` to check setup and `/logs` for stats.',
       ].join('\n')
     );
   },

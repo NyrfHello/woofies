@@ -13,9 +13,26 @@ export interface Settings {
   channelId: string;
   postCron: string;
   paused: boolean;
+  timezone: string;
+  statusText: string;
 }
 
 const SETTINGS_FILE = path.join(process.cwd(), 'data', 'settings.json');
+
+/** Returns the canonical IANA timezone name, or null if it is invalid. */
+export function normalizeTimezone(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: trimmed })
+      .resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+}
 
 /** Checks that a value from the settings file is a non-empty list of strings. */
 function isStringList(value: unknown): value is string[] {
@@ -62,7 +79,26 @@ export const settings: Settings = {
       ? saved.postCron.trim()
       : config.postCron,
   paused: saved.paused === true,
+  timezone:
+    (typeof saved.timezone === 'string'
+      ? normalizeTimezone(saved.timezone)
+      : null) ?? config.timezone,
+  statusText:
+    typeof saved.statusText === 'string' && saved.statusText.trim() !== ''
+      ? saved.statusText.trim().slice(0, 128)
+      : config.statusText,
 };
+
+/** Resets saved settings back to the .env defaults. */
+export function resetSettings(): void {
+  settings.subreddits = [...config.subreddits];
+  settings.channelId = config.channelId;
+  settings.postCron = config.postCron;
+  settings.paused = false;
+  settings.timezone = config.timezone;
+  settings.statusText = config.statusText;
+  saveSettings();
+}
 
 /** Writes the current settings to data/settings.json. */
 export function saveSettings(): void {

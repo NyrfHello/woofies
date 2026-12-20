@@ -61,9 +61,17 @@ const commandDetails: Record<string, string> = {
     '`/setchannel channel:<#channel>` — chooses the channel for scheduled posts (admin-only in servers).',
   setschedule:
     '`/setschedule cron:<expression>` — changes the cron schedule, e.g. `0 */12 * * *` (admin-only in servers).',
+  settimezone:
+    '`/settimezone timezone:<zone>` — changes the timezone used by scheduled posts, e.g. `UTC` or `Europe/London` (admin-only in servers).',
+  setstatus:
+    '`/setstatus text:<text>` — changes the custom status shown under the bot\'s name (admin-only in servers).',
   pause:
     '`/pause` — pauses scheduled posts; manual commands still work (admin-only in servers).',
   resume: '`/resume` — resumes scheduled posts (admin-only in servers).',
+  diagnose:
+    '`/diagnose` — checks the scheduled channel, cron, timezone, archive API, and last error (admin-only in servers).',
+  resetsettings:
+    '`/resetsettings` — resets all saved settings back to the .env defaults (admin-only in servers).',
   testpost:
     '`/testpost` — checks posting permissions and sends a test card (admin-only in servers).',
 };
@@ -162,9 +170,13 @@ export const helpCommand = {
         '`/removesubreddit subreddit:<name>` — remove a subreddit from the pool',
         '`/setchannel channel:<#channel>` — choose the scheduled post channel',
         '`/setschedule cron:<expression>` — change the cron schedule',
+        '`/settimezone timezone:<zone>` — change the timezone for schedules',
+        '`/setstatus text:<text>` — change the bot custom status',
         '`/pause` — pause scheduled posts',
         '`/resume` — resume scheduled posts',
         '`/resetstats` — reset anonymous stats and error history',
+        '`/resetsettings` — reset all settings to .env defaults',
+        '`/diagnose` — check channel, schedule, timezone, and archive setup',
         '',
         '**Testing**',
         '`/testpost` — check posting permissions and send a test card',

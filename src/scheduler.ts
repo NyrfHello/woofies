@@ -44,7 +44,9 @@ export function reschedule(): void {
     return;
   }
 
-  task = cron.schedule(settings.postCron, runScheduledPost);
+  task = cron.schedule(settings.postCron, runScheduledPost, {
+    timezone: settings.timezone,
+  });
 }
 
 /**

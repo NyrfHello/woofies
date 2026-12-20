@@ -1,12 +1,7 @@
-import {
-  ActivityType,
-  Client,
-  Events,
-  GatewayIntentBits,
-  Routes,
-} from 'discord.js';
+import { Client, Events, GatewayIntentBits, Routes } from 'discord.js';
 import { Agent } from 'undici';
-import { config } from '../config';
+import { settings } from '../settings';
+import { applyBotStatus } from './presence';
 import { registerCommands } from './registerCommands';
 import { handleInteractionCreate } from './events/interactionCreate';
 import { startScheduler } from '../scheduler';
@@ -43,16 +38,7 @@ export function createClient(): Client {
 
     // Show a custom status under the bot's name, like a user's custom status.
     try {
-      readyClient.user.setPresence({
-        status: 'online',
-        activities: [
-          {
-            name: 'Custom Status',
-            state: config.statusText,
-            type: ActivityType.Custom,
-          },
-        ],
-      });
+      applyBotStatus(readyClient, settings.statusText);
     } catch (error) {
       logger.error('Could not set bot status', error);
     }

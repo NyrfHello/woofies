@@ -7,6 +7,7 @@ import { aboutCommand } from './about';
 import { addSubredditCommand } from './addsubreddit';
 import { changelogCommand } from './changelog';
 import { commandStatsCommand } from './commandstats';
+import { diagnoseCommand } from './diagnose';
 import { errorsCommand } from './errors';
 import { feedbackCommand } from './feedback';
 import { healthCommand } from './health';
@@ -26,11 +27,14 @@ import { rCommand } from './r';
 import { randomFromCommand } from './randomfrom';
 import { randomPostCommand } from './randompost';
 import { removeSubredditCommand } from './removesubreddit';
+import { resetSettingsCommand } from './resetsettings';
 import { resetStatsCommand } from './resetstats';
 import { resumeCommand } from './resume';
 import { searchPostCommand } from './searchpost';
 import { setChannelCommand } from './setchannel';
 import { setScheduleCommand } from './setschedule';
+import { setStatusCommand } from './setstatus';
+import { setTimezoneCommand } from './settimezone';
 import { shuffleCommand } from './shuffle';
 import { sourcesCommand } from './sources';
 import { statusCommand } from './status';
@@ -89,9 +93,13 @@ export const commands: Command[] = [
   removeSubredditCommand,
   setChannelCommand,
   setScheduleCommand,
+  setTimezoneCommand,
+  setStatusCommand,
   pauseCommand,
   resumeCommand,
   resetStatsCommand,
+  resetSettingsCommand,
+  diagnoseCommand,
   testPostCommand,
 ];
 

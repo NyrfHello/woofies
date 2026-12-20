@@ -32,6 +32,7 @@ export const nextPostCommand = {
           '**Next scheduled post**',
           '- Status: paused (use `/resume` to start posts again)',
           `- Schedule: \`${settings.postCron}\``,
+          `- Timezone: \`${settings.timezone}\``,
           `- Channel: <#${settings.channelId}>`,
         ].join('\n')
       );
@@ -39,7 +40,9 @@ export const nextPostCommand = {
     }
 
     try {
-      const interval = cronParser.parseExpression(settings.postCron);
+      const interval = cronParser.parseExpression(settings.postCron, {
+        tz: settings.timezone,
+      });
       const upcoming: Date[] = [];
 
       for (let i = 0; i < 3; i++) {
@@ -50,6 +53,7 @@ export const nextPostCommand = {
         [
           '**Next scheduled posts**',
           `- Schedule: \`${settings.postCron}\``,
+          `- Timezone: \`${settings.timezone}\``,
           `- Channel: <#${settings.channelId}>`,
           ...upcoming.map((date, index) => {
             const seconds = Math.floor(date.getTime() / 1000);
