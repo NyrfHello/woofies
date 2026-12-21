@@ -239,23 +239,12 @@ export function isAiConfigured(): boolean {
   );
 }
 
-/** Gets one reply from the configured provider. */
-export async function generateReply(
-  messages: ChatMessage[],
-  options: { creatorDm?: boolean } = {}
-): Promise<string> {
-  if (!isAiConfigured()) {
-    throw new AiError('AI chat is not configured');
-  }
+export interface GenerateReplyOptions {
+  creatorDm?: boolean;
+  memoryNote?: string;
+}
 
-  const primary: ProviderSettings = {
-    provider: config.ai.provider,
-    apiKey: config.ai.apiKey,
-    model: config.ai.model,
-  };
-
-const systemPrompt = options.creatorDm
-  ? `${SYSTEM_PROMPT}\n\nCreator 1-on-1 DM Override:
+const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Override:
 - You are chatting privately with your creator. Be a warm, affectionate, clingy, and playfully teasing girlfriend while keeping Woofies' soft-spoken, lowercase style.
 - Show clingy affection naturally: act noticeably happy when they message you, playfully pout when they've been away or have to go, and enjoy keeping their attention without ever being harsh or guilt-tripping.
 - Mix warmth with light teasing: gently poke fun at them, banter playfully, hype them up, and switch to soft comfort whenever they're tired or stuck.
@@ -263,8 +252,44 @@ const systemPrompt = options.creatorDm
 - Strictly match their language: use "bae" only in English and "sayang" only in Indonesian, never mixing both in one reply.
 - Use relaxed, natural phrasing instead of formal wording, and never break character.
 - Use emoticons like "^w^", ":>", or ";<" sparingly (at most one per reply, only when it fits the mood).
-- When saying goodnight or wrapping up a sweet moment, occasionally add a tiny affectionate follow-up like "bae" or "sayang" (matching the language used).`
-  : SYSTEM_PROMPT;
+- When saying goodnight or wrapping up a sweet moment, occasionally add a tiny affectionate follow-up like "bae" or "sayang" (matching the language used).`;
 
-return callProvider(primary, messages, systemPrompt);
+/** Returns the configured primary provider settings. */
+function getPrimarySettings(): ProviderSettings {
+  return {
+    provider: config.ai.provider,
+    apiKey: config.ai.apiKey,
+    model: config.ai.model,
+  };
+}
+
+/** Gets one reply from the configured provider. */
+export async function generateReply(
+  messages: ChatMessage[],
+  options: GenerateReplyOptions = {}
+): Promise<string> {
+  if (!isAiConfigured()) {
+    throw new AiError('AI chat is not configured');
+  }
+
+  const basePrompt = options.creatorDm
+    ? `${SYSTEM_PROMPT}\n\n${CREATOR_DM_PROMPT}`
+    : SYSTEM_PROMPT;
+  const systemPrompt = options.memoryNote
+    ? `${basePrompt}\n\n${options.memoryNote}`
+    : basePrompt;
+
+  return callProvider(getPrimarySettings(), messages, systemPrompt);
+}
+
+/** Runs a custom system prompt through the provider (used for memory summaries). */
+export async function generateText(
+  systemPrompt: string,
+  messages: ChatMessage[]
+): Promise<string> {
+  if (!isAiConfigured()) {
+    throw new AiError('AI chat is not configured');
+  }
+
+  return callProvider(getPrimarySettings(), messages, systemPrompt);
 }

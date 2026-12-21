@@ -236,8 +236,9 @@ limitation). Scheduled posts still go to the configured channel (from
 AI chat is disabled by default. To enable it, add an API key and model in
 `.env`, set `AI_ENABLED=true`, and enable **Message Content Intent** in the
 Discord Developer Portal. The bot listens for direct mentions in servers and
-group DMs, and replies to every message in a one-to-one DM. Replies use a
-short in-memory conversation history that expires after 30 minutes.
+group DMs, and replies to every message in a one-to-one DM. Other chats use a
+short in-memory conversation history that expires after 30 minutes; the
+optional creator-only persistent memory is described below.
 
 Gemini is the default provider. OpenRouter and Groq can be selected with
 `AI_PROVIDER`. The bot calls only the one provider configured in `.env`.
@@ -247,7 +248,9 @@ conversation context are sent to that third-party AI provider. Woofies removes
 links and Discord mention markup first, and does not include account names,
 server names, or IDs. Provider data handling depends on the provider and model;
 check its current privacy and free-tier terms before enabling AI chat publicly.
-The bot keeps no chat transcript on disk and does not log chat text.
+The bot does not log chat text. By default it keeps no chat transcript on disk;
+when creator memory is enabled, only the creator's 1:1 DM memory is saved
+locally as described below.
 
 AI chat limits are three requests per user per minute, an eight-second
 per-user/channel cooldown, at most two simultaneous requests, and a 20-second
@@ -256,7 +259,31 @@ scheduled posts or commands.
 
 Set `BOT_CREATOR_ID` to a Discord user ID to give that account a little extra
 puppy-like playfulness in one-to-one DMs with Woofies. The ID is checked locally
-and is not included in requests to the AI provider or written to chat history.
+and is not included in requests to the AI provider or saved in the memory
+database.
+
+### Creator-only persistent memory
+
+When AI chat is enabled, `BOT_CREATOR_ID` is set, and
+`CREATOR_MEMORY_ENABLED=true`, Woofies keeps persistent memory **only** for 1:1
+DMs with that creator account. Other users, group DMs, and server channels keep
+the short in-memory history and never read or write this store.
+
+- Stored locally in `data/creator-memory/memory.db` as plaintext SQLite with
+  `0600` file permissions. `data/` is ignored by git. It needs a persistent
+  disk/volume on the host to survive redeploys. This uses Node's built-in
+  `node:sqlite` module (Node 22.13 or newer) and may print an
+  `ExperimentalWarning` at startup.
+- Capped at `CREATOR_MEMORY_MAX_MB` (default `1024`, or 1 GiB). When full, the
+  oldest exchanges are pruned while a rolling summary keeps earlier context
+  compact.
+- Each reply receives the recent messages, keyword-matched older messages, and
+  a compact rolling summary. That memory block is sent to the configured AI
+  provider with the prompt; the full history is never sent at once. Generating
+  the rolling summary also sends the new messages to the same provider.
+- Only sanitized message text and assistant replies are saved. Chat text is
+  never logged. If the database is unavailable, chat falls back to the normal
+  short-term memory and the bot keeps running.
 
 ## Configuration (`.env` and saved settings)
 
@@ -274,14 +301,16 @@ use `/resetsettings` to go back to the `.env` values.
 | `POST_CRON`           | no       | Default cron schedule, `0 */6 * * *` (every 6 hours)               |
 | `TIMEZONE`            | no       | Default IANA timezone for cron and `/nextpost`, e.g. `UTC` (defaults to the system timezone) |
 | `BOT_STATUS`          | no       | Custom status text under the bot's name (default `woof woof at you cutely :3`) |
-| `BOT_CREATOR_ID` | no | Discord user ID that gets the extra puppy-like DM tone |
-| `AI_ENABLED` | no | Enables AI chat; defaults to `false` |
-| `AI_PROVIDER` | no | `gemini`, `openrouter`, or `groq` (default `gemini`) |
-| `AI_API_KEY` | no | API key for the selected AI provider |
-| `AI_MODEL` | no | Model ID for the selected provider |
-| `AI_COOLDOWN_SECONDS` | no | Per-user/channel cooldown (default `8`) |
-| `AI_MAX_HISTORY` | no | Recent messages kept per conversation (default `8`) |
-| `AI_MAX_REPLY_CHARS` | no | Maximum reply length (default `1800`) |
+| `BOT_CREATOR_ID`       | no       | Discord user ID for the creator DM persona and optional persistent memory |
+| `AI_ENABLED`          | no       | Enables AI chat; defaults to `false`                               |
+| `AI_PROVIDER`         | no       | `gemini`, `openrouter`, or `groq` (default `gemini`)               |
+| `AI_API_KEY`          | no       | API key for the selected AI provider                               |
+| `AI_MODEL`            | no       | Model ID for the selected provider                                 |
+| `AI_COOLDOWN_SECONDS` | no       | Per-user/channel cooldown (default `8`)                            |
+| `AI_MAX_HISTORY`      | no       | Recent messages kept per conversation (default `8`)                |
+| `AI_MAX_REPLY_CHARS`  | no       | Maximum reply length (default `1800`)                              |
+| `CREATOR_MEMORY_ENABLED` | no    | Enables persistent creator-only DM memory; defaults to `false`     |
+| `CREATOR_MEMORY_MAX_MB` | no     | Maximum creator memory size in MB (default `1024`)                |
 
 Cron examples (test them at https://crontab.guru):
 
@@ -315,6 +344,10 @@ The bot keeps console output minimal:
   the last generic error text) are saved to `data/stats.json` and shown by
   `/logs` and `/status`. They contain no usernames, server IDs, channel IDs,
   or subreddit names.
+- Creator-only memory (when enabled) is saved locally in
+  `data/creator-memory/memory.db` as plaintext SQLite. It stores only the
+  creator's 1:1 DM messages, assistant replies, and a summary; it is never
+  logged and is not shared with other chats.
 
 ## Why Arctic Shift instead of the Reddit API?
 

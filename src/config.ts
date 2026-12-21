@@ -48,6 +48,12 @@ export interface AiConfig {
   maxReplyChars: number;
 }
 
+/** Persistent creator-only DM memory settings. */
+export interface CreatorMemoryConfig {
+  enabled: boolean;
+  maxMb: number;
+}
+
 /** Reads a true/false environment value. */
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value.trim() === '') {
@@ -119,6 +125,10 @@ export const config = {
   statusText:
     process.env.BOT_STATUS?.trim() || 'woofs at you cutely :3',
   creatorUserId: process.env.BOT_CREATOR_ID?.trim() ?? '',
+  creatorMemory: {
+    enabled: parseBoolean(process.env.CREATOR_MEMORY_ENABLED, false),
+    maxMb: parseInteger(process.env.CREATOR_MEMORY_MAX_MB, 1024, 1, 4096),
+  } satisfies CreatorMemoryConfig,
   ai: {
     enabled: parseBoolean(process.env.AI_ENABLED, false),
     provider: aiProvider,

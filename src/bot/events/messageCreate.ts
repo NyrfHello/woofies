@@ -11,6 +11,12 @@ import {
   getConversationHistory,
   rememberConversationTurn,
 } from '../../ai/memory.js';
+import {
+  buildCreatorMemoryPrompt,
+  isCreatorMemoryEnabled,
+  isCreatorUser,
+  saveCreatorMemoryTurn,
+} from '../../ai/creatorChat.js';
 import { AiError, generateReply, type ChatMessage } from '../../ai/provider.js';
 import {
   getReplyDelayMs,
@@ -87,30 +93,48 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
 
   const conversationKey = message.inGuild()
     ? `${message.guildId}:${message.channelId}:${message.author.id}`
-    : `dm:${message.author.id}`;
+    : isGroupDm
+      ? `group-dm:${message.channelId}:${message.author.id}`
+      : `dm:${message.author.id}`;
   if (!reserveRequest(message.author.id, conversationKey)) return;
 
-  try {
-    const history = getConversationHistory(conversationKey);
-    const prompt: ChatMessage[] = [...history];
+  const isCreatorDm = isOneToOneDm && isCreatorUser(message.author.id);
 
+  try {
+    let replyContext: string | undefined;
     if (message.reference?.messageId) {
       try {
         const referenced = await channel.messages.fetch(message.reference.messageId);
-        const replyContext = safePromptText(referenced.content, client.user.id);
-        if (replyContext) prompt.push({ role: 'user', content: `Replied-to message: ${replyContext}` });
+        const referencedText = safePromptText(referenced.content, client.user.id);
+        if (referencedText) replyContext = referencedText;
       } catch {
         // A missing referenced message does not prevent an answer.
       }
     }
 
-    prompt.push({ role: 'user', content: currentText });
+    const creatorPrompt =
+      isCreatorDm && isCreatorMemoryEnabled()
+        ? buildCreatorMemoryPrompt(currentText, replyContext)
+        : null;
+    let prompt: ChatMessage[];
+    let memoryNote: string | undefined;
+
+    if (creatorPrompt) {
+      prompt = creatorPrompt.messages;
+      memoryNote = creatorPrompt.memoryNote || undefined;
+    } else {
+      prompt = [...getConversationHistory(conversationKey)];
+      if (replyContext) {
+        prompt.push({ role: 'user', content: `Replied-to message: ${replyContext}` });
+      }
+      prompt.push({ role: 'user', content: currentText });
+    }
+
     await channel.sendTyping();
-    const creatorDm =
-      isOneToOneDm &&
-      Boolean(config.creatorUserId) &&
-      message.author.id === config.creatorUserId;
-    const response = await generateReply(prompt, { creatorDm });
+    const response = await generateReply(prompt, {
+      creatorDm: isCreatorDm,
+      memoryNote,
+    });
     const chunks = splitReply(response, config.ai.maxReplyChars);
     if (!chunks.length) throw new Error('Empty AI response');
 
@@ -127,7 +151,13 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
       if (index === 0) await message.reply(options);
       else await channel.send(options);
     }
-    rememberConversationTurn(conversationKey, currentText, chunks.join('\n'));
+
+    const storedAssistantText = chunks.join('\n');
+    if (creatorPrompt) {
+      saveCreatorMemoryTurn(currentText, storedAssistantText);
+    } else {
+      rememberConversationTurn(conversationKey, currentText, storedAssistantText);
+    }
     recordAiReply();
   } catch (error) {
     recordAiFailure();

@@ -9,6 +9,12 @@ import {
   getConversationHistory,
   rememberConversationTurn,
 } from '../../../ai/memory.js';
+import {
+  buildCreatorMemoryPrompt,
+  isCreatorMemoryEnabled,
+  isCreatorUser,
+  saveCreatorMemoryTurn,
+} from '../../../ai/creatorChat.js';
 import { generateReply, isAiConfigured } from '../../../ai/provider.js';
 import {
   getReplyDelayMs,
@@ -63,25 +69,38 @@ export const woofCommand = {
         .replace(/https?:\/\/\S+/gi, '[link removed]')
         .replace(/<@!?\d+>|<@&\d+>|<#\d+>/g, '[mention removed]')
         .replace(/@everyone|@here/gi, '[mention removed]');
+      const isGroupDm = interaction.channel?.type === ChannelType.GroupDM;
       const conversationKey = interaction.guildId
         ? `${interaction.guildId}:${interaction.channelId}:${interaction.user.id}`
-        : `dm:${interaction.user.id}`;
+        : isGroupDm
+          ? `group-dm:${interaction.channelId}:${interaction.user.id}`
+          : `dm:${interaction.user.id}`;
+      const creatorDm =
+        interaction.channel?.type === ChannelType.DM &&
+        isCreatorUser(interaction.user.id);
+      const creatorPrompt =
+        creatorDm && isCreatorMemoryEnabled()
+          ? buildCreatorMemoryPrompt(safeText)
+          : null;
 
       try {
-        const history = getConversationHistory(conversationKey);
-        const creatorDm =
-          interaction.channel?.type === ChannelType.DM &&
-          Boolean(config.creatorUserId) &&
-          interaction.user.id === config.creatorUserId;
-        const response = await generateReply([
-          ...history,
-          { role: 'user', content: safeText },
-        ], { creatorDm });
+        let response;
+        if (creatorPrompt) {
+          response = await generateReply(creatorPrompt.messages, {
+            creatorDm: true,
+            memoryNote: creatorPrompt.memoryNote || undefined,
+          });
+        } else {
+          response = await generateReply([
+            ...getConversationHistory(conversationKey),
+            { role: 'user', content: safeText },
+          ], { creatorDm });
+        }
         const bubbles = splitReply(response, config.ai.maxReplyChars);
-        const reply = bubbles.join('\n');
         if (!bubbles.length) {
           bubbles.push('hmm, i got a little stuck there. try asking me again? ^w^');
         }
+        const reply = bubbles.join('\n');
 
         for (let index = 0; index < bubbles.length; index += 1) {
           await new Promise((resolve) =>
@@ -93,12 +112,19 @@ export const woofCommand = {
           const replyOptions = {
             content: bubbles[index],
             allowedMentions: { parse: [] },
-            ephemeral: true,
           };
-          if (index === 0) await interaction.editReply(replyOptions);
-          else await interaction.followUp(replyOptions);
+          if (index === 0) {
+            await interaction.editReply(replyOptions);
+          } else {
+            await interaction.followUp({ ...replyOptions, ephemeral: true });
+          }
         }
-        rememberConversationTurn(conversationKey, safeText, reply);
+
+        if (creatorPrompt) {
+          saveCreatorMemoryTurn(safeText, reply);
+        } else {
+          rememberConversationTurn(conversationKey, safeText, reply);
+        }
         recordAiReply();
       } catch {
         recordAiFailure();
