@@ -17,6 +17,7 @@ import {
   isCreatorUser,
   saveCreatorMemoryTurn,
 } from '../../ai/creatorChat.js';
+import { noteCreatorMessage } from '../../creatorCheckins.js';
 import { AiError, generateReply, type ChatMessage } from '../../ai/provider.js';
 import {
   getCreatorDmTypingDelayMs,
@@ -98,9 +99,11 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
     : isGroupDm
       ? `group-dm:${message.channelId}:${message.author.id}`
       : `dm:${message.author.id}`;
-  if (!reserveRequest(message.author.id, conversationKey)) return;
-
   const isCreatorDm = isOneToOneDm && isCreatorUser(message.author.id);
+  if (isCreatorDm) {
+    noteCreatorMessage(currentText);
+  }
+  if (!reserveRequest(message.author.id, conversationKey)) return;
 
   try {
     let replyContext: string | undefined;
