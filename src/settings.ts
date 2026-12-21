@@ -15,6 +15,7 @@ export interface Settings {
   paused: boolean;
   timezone: string;
   statusText: string;
+  creatorCheckinsEnabled: boolean;
 }
 
 const SETTINGS_FILE = path.join(process.cwd(), 'data', 'settings.json');
@@ -87,6 +88,10 @@ export const settings: Settings = {
     typeof saved.statusText === 'string' && saved.statusText.trim() !== ''
       ? saved.statusText.trim().slice(0, 128)
       : config.statusText,
+  creatorCheckinsEnabled:
+    typeof saved.creatorCheckinsEnabled === 'boolean'
+      ? saved.creatorCheckinsEnabled
+      : config.creatorCheckins.enabled,
 };
 
 /** Resets saved settings back to the .env defaults. */
@@ -97,6 +102,7 @@ export function resetSettings(): void {
   settings.paused = false;
   settings.timezone = config.timezone;
   settings.statusText = config.statusText;
+  settings.creatorCheckinsEnabled = config.creatorCheckins.enabled;
   saveSettings();
 }
 
