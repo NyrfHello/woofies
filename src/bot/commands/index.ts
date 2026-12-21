@@ -48,6 +48,7 @@ import { setChannelCommand } from './settings/setchannel.js';
 import { setScheduleCommand } from './settings/setschedule.js';
 import { setStatusCommand } from './settings/setstatus.js';
 import { setTimezoneCommand } from './settings/settimezone.js';
+import { creatorConfCommand } from './settings/creatorconf.js';
 
 // Testing commands
 import { testPostCommand } from './testing/testpost.js';
@@ -114,6 +115,7 @@ export const commands: Command[] = [
   resetStatsCommand,
   resetSettingsCommand,
   diagnoseCommand,
+  creatorConfCommand,
 
   // Testing
   testPostCommand,

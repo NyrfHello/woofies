@@ -6,6 +6,7 @@ import {
 } from 'discord.js';
 import { applyBotStatus } from '../../presence.js';
 import { reschedule } from '../../../scheduler.js';
+import { refreshCreatorCheckins } from '../../../creatorCheckins.js';
 import { resetSettings, settings } from '../../../settings.js';
 import { ensureSettingsAccess } from '../guards.js';
 
@@ -34,6 +35,7 @@ export const resetSettingsCommand = {
 
     resetSettings();
     reschedule();
+    refreshCreatorCheckins();
 
     try {
       applyBotStatus(interaction.client, settings.statusText);

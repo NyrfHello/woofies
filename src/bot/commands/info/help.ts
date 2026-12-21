@@ -77,6 +77,8 @@ const commandDetails: Record<string, string> = {
     '`/diagnose` — checks the scheduled channel, cron, timezone, archive API, and last error (admin-only in servers).',
   resetsettings:
     '`/resetsettings` — resets all saved settings back to the .env defaults (admin-only in servers).',
+  creatorconf:
+    '`/creatorconf [enabled]` — creator-only toggle for random creator DM check-ins; omit `enabled` to toggle.',
   testpost:
     '`/testpost` — checks posting permissions and sends a test card (admin-only in servers).',
   woof:
