@@ -5,6 +5,7 @@ import { applyBotStatus } from './presence.js';
 import { registerCommands } from './registerCommands.js';
 import { handleInteractionCreate } from './events/interactionCreate.js';
 import { startScheduler } from '../scheduler.js';
+import { startCreatorCheckins } from '../creatorCheckins.js';
 import { logger } from '../utils/logger.js';
 import { handleMessageCreate } from './events/messageCreate.js';
 
@@ -53,6 +54,7 @@ export function createClient(): Client {
     try {
       await registerCommands(readyClient);
       startScheduler(readyClient);
+      startCreatorCheckins(readyClient);
     } catch (error) {
       logger.error('Startup failed', error);
     }
