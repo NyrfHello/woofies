@@ -29,6 +29,16 @@ export function splitReply(value: string, maxChars: number): string[] {
   return [...substantialParts.slice(0, 3), substantialParts.slice(3).join(' ')];
 }
 
+/** Random 5–10 second pause before Woofies starts typing in the creator's DM. */
+export function getCreatorDmTypingDelayMs(): number {
+  return 5_000 + Math.floor(Math.random() * 5_001);
+}
+
+/** Waits a set time before starting to type. */
+export function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /** Maps response length to a 5–30 second composing delay. */
 export function getReplyDelayMs(textLength: number, maxChars: number): number {
   const progress = Math.min(Math.max(textLength, 0) / Math.max(maxChars, 1), 1);

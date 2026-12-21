@@ -19,8 +19,10 @@ import {
 } from '../../ai/creatorChat.js';
 import { AiError, generateReply, type ChatMessage } from '../../ai/provider.js';
 import {
+  getCreatorDmTypingDelayMs,
   getReplyDelayMs,
   splitReply,
+  wait,
   waitWhileTyping,
 } from '../../ai/response.js';
 import { recordAiFailure, recordAiReply } from '../../stats.js';
@@ -130,6 +132,9 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
       prompt.push({ role: 'user', content: currentText });
     }
 
+    if (isCreatorDm) {
+      await wait(getCreatorDmTypingDelayMs());
+    }
     await channel.sendTyping();
     const response = await generateReply(prompt, {
       creatorDm: isCreatorDm,

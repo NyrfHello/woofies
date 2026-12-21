@@ -17,8 +17,10 @@ import {
 } from '../../../ai/creatorChat.js';
 import { generateReply, isAiConfigured } from '../../../ai/provider.js';
 import {
+  getCreatorDmTypingDelayMs,
   getReplyDelayMs,
   splitReply,
+  wait,
 } from '../../../ai/response.js';
 import { recordAiFailure, recordAiReply } from '../../../stats.js';
 
@@ -84,6 +86,9 @@ export const woofCommand = {
           : null;
 
       try {
+        if (creatorDm) {
+          await wait(getCreatorDmTypingDelayMs());
+        }
         let response;
         if (creatorPrompt) {
           response = await generateReply(creatorPrompt.messages, {

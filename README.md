@@ -260,7 +260,8 @@ scheduled posts or commands.
 Set `BOT_CREATOR_ID` to a Discord user ID to give that account a little extra
 puppy-like playfulness in one-to-one DMs with Woofies. The ID is checked locally
 and is not included in requests to the AI provider or saved in the memory
-database.
+database. In that creator DM, Woofies pauses 5–10 seconds before starting to
+type for a more natural pace.
 
 ### Creator-only persistent memory
 
