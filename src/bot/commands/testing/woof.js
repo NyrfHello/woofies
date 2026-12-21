@@ -1,5 +1,6 @@
 import {
   ApplicationIntegrationType,
+  ChannelType,
   InteractionContextType,
   SlashCommandBuilder,
 } from 'discord.js';
@@ -68,10 +69,14 @@ export const woofCommand = {
 
       try {
         const history = getConversationHistory(conversationKey);
+        const creatorDm =
+          interaction.channel?.type === ChannelType.DM &&
+          Boolean(config.creatorUserId) &&
+          interaction.user.id === config.creatorUserId;
         const response = await generateReply([
           ...history,
           { role: 'user', content: safeText },
-        ]);
+        ], { creatorDm });
         const bubbles = splitReply(response, config.ai.maxReplyChars);
         const reply = bubbles.join('\n');
         if (!bubbles.length) {

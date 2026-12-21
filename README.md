@@ -254,6 +254,10 @@ per-user/channel cooldown, at most two simultaneous requests, and a 20-second
 provider timeout. Failed requests are counted anonymously and do not interrupt
 scheduled posts or commands.
 
+Set `BOT_CREATOR_ID` to a Discord user ID to give that account a little extra
+puppy-like playfulness in one-to-one DMs with Woofies. The ID is checked locally
+and is not included in requests to the AI provider or written to chat history.
+
 ## Configuration (`.env` and saved settings)
 
 `.env` provides the starting defaults. Changes made with `/addsubreddit`,
@@ -270,6 +274,7 @@ use `/resetsettings` to go back to the `.env` values.
 | `POST_CRON`           | no       | Default cron schedule, `0 */6 * * *` (every 6 hours)               |
 | `TIMEZONE`            | no       | Default IANA timezone for cron and `/nextpost`, e.g. `UTC` (defaults to the system timezone) |
 | `BOT_STATUS`          | no       | Custom status text under the bot's name (default `woof woof at you cutely :3`) |
+| `BOT_CREATOR_ID` | no | Discord user ID that gets the extra puppy-like DM tone |
 | `AI_ENABLED` | no | Enables AI chat; defaults to `false` |
 | `AI_PROVIDER` | no | `gemini`, `openrouter`, or `groq` (default `gemini`) |
 | `AI_API_KEY` | no | API key for the selected AI provider |

@@ -115,7 +115,8 @@ async function requestJson(
 /** Calls Gemini's generateContent endpoint. */
 async function callGemini(
   settings: ProviderSettings,
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  systemPrompt: string
 ): Promise<string> {
   const url =
     `${GEMINI_API_URL}/models/${encodeURIComponent(settings.model)}` +
@@ -135,7 +136,7 @@ async function callGemini(
       'x-goog-api-key': settings.apiKey,
     },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      systemInstruction: { parts: [{ text: systemPrompt }] },
       contents,
       generationConfig: {
         temperature: 0.9,
@@ -167,7 +168,8 @@ async function callGemini(
 /** Calls an OpenAI-compatible chat completions endpoint. */
 async function callOpenAiCompatible(
   settings: ProviderSettings,
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  systemPrompt: string
 ): Promise<string> {
   const baseUrl = settings.provider === 'groq' ? GROQ_API_URL : OPENROUTER_API_URL;
   const url = `${baseUrl}/chat/completions`;
@@ -187,7 +189,7 @@ async function callOpenAiCompatible(
     body: JSON.stringify({
       model: settings.model,
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         ...messages.filter((message) => message.role !== 'system'),
       ],
       temperature: 0.9,
@@ -220,13 +222,14 @@ async function callOpenAiCompatible(
 /** Sends one request to one provider. */
 async function callProvider(
   settings: ProviderSettings,
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  systemPrompt: string
 ): Promise<string> {
   if (settings.provider === 'gemini') {
-    return callGemini(settings, messages);
+    return callGemini(settings, messages, systemPrompt);
   }
 
-  return callOpenAiCompatible(settings, messages);
+  return callOpenAiCompatible(settings, messages, systemPrompt);
 }
 
 /** True when AI chat is turned on and has a key and model. */
@@ -238,7 +241,8 @@ export function isAiConfigured(): boolean {
 
 /** Gets one reply from the configured provider. */
 export async function generateReply(
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  options: { creatorDm?: boolean } = {}
 ): Promise<string> {
   if (!isAiConfigured()) {
     throw new AiError('AI chat is not configured');
@@ -250,5 +254,9 @@ export async function generateReply(
     model: config.ai.model,
   };
 
-  return callProvider(primary, messages);
+const systemPrompt = options.creatorDm
+  ? `${SYSTEM_PROMPT}\n\nWhen responding to the creator in a direct one-to-one message, adopt a warm, loving, and composed girlfriend persona. Speak in a polite, articulate, and gently flirtatious manner so the creator always feels respected, comforted, and cherished. Mirror the creator's language, addressing them as "bae" in English and "sayang" in Indonesian, while keeping grammar proper and avoiding heavy slang. Frequently append a brief, tender follow-up message (e.g., "bae" or "sayang") separated by "|||" so it can be dispatched as a separate message.`
+  : SYSTEM_PROMPT;
+
+  return callProvider(primary, messages, systemPrompt);
 }

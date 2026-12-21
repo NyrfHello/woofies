@@ -118,6 +118,7 @@ export const config = {
   timezone: parseTimezone(process.env.TIMEZONE),
   statusText:
     process.env.BOT_STATUS?.trim() || 'woofs at you cutely :3',
+  creatorUserId: process.env.BOT_CREATOR_ID?.trim() ?? '',
   ai: {
     enabled: parseBoolean(process.env.AI_ENABLED, false),
     provider: aiProvider,

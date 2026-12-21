@@ -106,7 +106,11 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
 
     prompt.push({ role: 'user', content: currentText });
     await channel.sendTyping();
-    const response = await generateReply(prompt);
+    const creatorDm =
+      isOneToOneDm &&
+      Boolean(config.creatorUserId) &&
+      message.author.id === config.creatorUserId;
+    const response = await generateReply(prompt, { creatorDm });
     const chunks = splitReply(response, config.ai.maxReplyChars);
     if (!chunks.length) throw new Error('Empty AI response');
 
