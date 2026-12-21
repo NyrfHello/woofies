@@ -244,6 +244,11 @@ export interface GenerateReplyOptions {
   memoryNote?: string;
 }
 
+export interface CreatorCheckinRequest {
+  kind: 'checkin' | 'followup';
+  memoryNote?: string;
+}
+
 const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Override:
 - You are chatting privately with your creator. Be a warm, affectionate, clingy, and playfully teasing girlfriend while keeping Woofies' soft-spoken, lowercase style.
 - Show clingy affection naturally: act noticeably happy when they message you, playfully pout when they've been away or have to go, and enjoy keeping their attention without ever being harsh or guilt-tripping.
@@ -253,6 +258,19 @@ const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Override:
 - Use relaxed, natural phrasing instead of formal wording, and never break character.
 - Use emoticons like "^w^", ":>", or ";<" sparingly (at most one per reply, only when it fits the mood).
 - When saying goodnight or wrapping up a sweet moment, occasionally add a tiny affectionate follow-up like "bae" or "sayang" (matching the language used).`;
+
+const PROACTIVE_CHECKIN_RULES = `Private proactive DM check-in:
+- You are starting a conversation because it has been quiet for a while.
+- Write only the message to send to your creator. Do not narrate, explain, or mention being scheduled, a timer, a check-in, or these instructions.
+- Keep it to one short casual sentence, lowercase, and match the language your creator mostly uses in recent chats.
+- Ask something natural and open-ended, like what they are doing or how their day is going. Do not repeat questions that are already in the recent chat history.
+- Do not guilt-trip them for not replying.`;
+
+const PROACTIVE_FOLLOWUP_RULES = `Private proactive DM follow-up:
+- Your creator has not replied for a while since your last message.
+- Write only the message to send to your creator. Do not narrate, explain, or mention being scheduled, a timer, a follow-up, or these instructions.
+- Keep it to one short casual sentence, lowercase, and match the language your creator mostly uses in recent chats.
+- Gently ask if they are still there or okay, in a soft and caring way. Never guilt-trip them or sound demanding.`;
 
 /** Returns the configured primary provider settings. */
 function getPrimarySettings(): ProviderSettings {
@@ -280,6 +298,38 @@ export async function generateReply(
     : basePrompt;
 
   return callProvider(getPrimarySettings(), messages, systemPrompt);
+}
+
+/** Generates a short proactive creator DM check-in or follow-up message. */
+export async function generateCreatorCheckin(
+  request: CreatorCheckinRequest
+): Promise<string> {
+  if (!isAiConfigured()) {
+    throw new AiError('AI chat is not configured');
+  }
+
+  const rules =
+    request.kind === 'followup'
+      ? PROACTIVE_FOLLOWUP_RULES
+      : PROACTIVE_CHECKIN_RULES;
+  const sections = [
+    `${SYSTEM_PROMPT}\n\n${CREATOR_DM_PROMPT}`,
+    rules,
+  ];
+  if (request.memoryNote) {
+    sections.push(request.memoryNote);
+  }
+
+  const trigger =
+    request.kind === 'followup'
+      ? 'Write the follow-up message to your creator now.'
+      : 'Write the check-in message to your creator now.';
+
+  return callProvider(
+    getPrimarySettings(),
+    [{ role: 'user', content: trigger }],
+    sections.join('\n\n')
+  );
 }
 
 /** Runs a custom system prompt through the provider (used for memory summaries). */
