@@ -54,6 +54,15 @@ export interface CreatorMemoryConfig {
   maxMb: number;
 }
 
+/** Proactive creator DM check-in settings. */
+export interface CreatorCheckinsConfig {
+  enabled: boolean;
+  minHours: number;
+  maxHours: number;
+  followUpMinHours: number;
+  followUpMaxHours: number;
+}
+
 /** Reads a true/false environment value. */
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value.trim() === '') {
@@ -94,6 +103,26 @@ function parseAiProvider(
 }
 
 const aiProvider = parseAiProvider(process.env.AI_PROVIDER, 'gemini');
+const creatorCheckinsMinHours = parseInteger(
+  process.env.CREATOR_CHECKINS_MIN_HOURS,
+  2,
+  1,
+  48
+);
+const creatorCheckinsMaxHours = Math.max(
+  creatorCheckinsMinHours,
+  parseInteger(process.env.CREATOR_CHECKINS_MAX_HOURS, 6, 1, 48)
+);
+const creatorCheckinsFollowUpMinHours = parseInteger(
+  process.env.CREATOR_CHECKINS_FOLLOWUP_MIN_HOURS,
+  1,
+  1,
+  48
+);
+const creatorCheckinsFollowUpMaxHours = Math.max(
+  creatorCheckinsFollowUpMinHours,
+  parseInteger(process.env.CREATOR_CHECKINS_FOLLOWUP_MAX_HOURS, 3, 1, 48)
+);
 
 /** Picks a valid IANA timezone from TIMEZONE, or the system timezone. */
 function parseTimezone(value: string | undefined): string {
@@ -129,6 +158,13 @@ export const config = {
     enabled: parseBoolean(process.env.CREATOR_MEMORY_ENABLED, false),
     maxMb: parseInteger(process.env.CREATOR_MEMORY_MAX_MB, 1024, 1, 4096),
   } satisfies CreatorMemoryConfig,
+  creatorCheckins: {
+    enabled: parseBoolean(process.env.CREATOR_CHECKINS_ENABLED, false),
+    minHours: creatorCheckinsMinHours,
+    maxHours: creatorCheckinsMaxHours,
+    followUpMinHours: creatorCheckinsFollowUpMinHours,
+    followUpMaxHours: creatorCheckinsFollowUpMaxHours,
+  } satisfies CreatorCheckinsConfig,
   ai: {
     enabled: parseBoolean(process.env.AI_ENABLED, false),
     provider: aiProvider,
