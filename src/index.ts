@@ -1,6 +1,7 @@
 import { createClient } from './bot/client.js';
 import { config } from './config.js';
 import { closeCreatorMemory } from './ai/creatorChat.js';
+import { stopCreatorCheckins } from './creatorCheckins.js';
 import { logger } from './utils/logger.js';
 
 /**
@@ -13,6 +14,7 @@ async function main(): Promise<void> {
 
   // Shut down cleanly when the process is stopped (Ctrl+C, hosting restart).
   process.on('SIGINT', () => {
+    stopCreatorCheckins();
     closeCreatorMemory();
     client.destroy();
     process.exit(0);
