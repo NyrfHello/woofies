@@ -302,6 +302,20 @@ export class CreatorMemoryStore {
     this.setFilePermissions();
   }
 
+  /** Saves one proactive assistant message in the creator's memory. */
+  appendAssistant(content: string): void {
+    this.withTransaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO messages (role, content, created_at)
+           VALUES ('assistant', ?, ?)`
+        )
+        .run(content, Date.now());
+    });
+
+    this.setFilePermissions();
+  }
+
   saveSummary(summary: string, throughId: number): void {
     this.withTransaction(() => {
       this.setMeta('summary', summary);
