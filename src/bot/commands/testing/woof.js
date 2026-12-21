@@ -15,6 +15,7 @@ import {
   isCreatorUser,
   saveCreatorMemoryTurn,
 } from '../../../ai/creatorChat.js';
+import { noteCreatorMessage } from '../../../creatorCheckins.js';
 import { generateReply, isAiConfigured } from '../../../ai/provider.js';
 import {
   getCreatorDmTypingDelayMs,
@@ -80,6 +81,9 @@ export const woofCommand = {
       const creatorDm =
         interaction.channel?.type === ChannelType.DM &&
         isCreatorUser(interaction.user.id);
+      if (creatorDm) {
+        noteCreatorMessage(safeText);
+      }
       const creatorPrompt =
         creatorDm && isCreatorMemoryEnabled()
           ? buildCreatorMemoryPrompt(safeText)
