@@ -286,6 +286,33 @@ the short in-memory history and never read or write this store.
   never logged. If the database is unavailable, chat falls back to the normal
   short-term memory and the bot keeps running.
 
+### Creator DM check-ins
+
+When AI chat and `BOT_CREATOR_ID` are set, Woofies can proactively start a
+private 1:1 DM conversation with the creator every 2–6 hours. If the creator
+doesn't reply within 1–3 hours, she sends one short follow-up ("are you still
+there?" style), then pauses check-ins until the creator replies. If the creator
+sends a good-night message, all check-ins pause until the creator messages her
+again.
+
+- Off by default (`CREATOR_CHECKINS_ENABLED=false`). The creator can toggle it
+  anytime with `/creatorconf` or `/creatorconf enabled:true|false`. Other users
+  cannot use the command.
+- Timings come from `CREATOR_CHECKINS_MIN_HOURS` (default `2`),
+  `CREATOR_CHECKINS_MAX_HOURS` (default `6`),
+  `CREATOR_CHECKINS_FOLLOWUP_MIN_HOURS` (default `1`), and
+  `CREATOR_CHECKINS_FOLLOWUP_MAX_HOURS` (default `3`).
+- Check-in messages use the same AI provider and creator personality/memory
+  context as normal creator DMs. Sent messages are saved to creator memory
+  (when enabled) as assistant messages.
+- Scheduler state (timestamps and flags only, no message text or Discord IDs)
+  is saved locally in `data/creator-checkins.json`, which is gitignored. The
+  on/off toggle is saved in `data/settings.json`.
+- Sending a DM still requires the bot and creator to share a server, or the
+  creator has the app installed and DMs open.
+- After changing commands, registering `/creatorconf` globally can take up to
+  an hour to appear in Discord.
+
 ## Configuration (`.env` and saved settings)
 
 `.env` provides the starting defaults. Changes made with `/addsubreddit`,
@@ -312,6 +339,11 @@ use `/resetsettings` to go back to the `.env` values.
 | `AI_MAX_REPLY_CHARS`  | no       | Maximum reply length (default `1800`)                              |
 | `CREATOR_MEMORY_ENABLED` | no    | Enables persistent creator-only DM memory; defaults to `false`     |
 | `CREATOR_MEMORY_MAX_MB` | no     | Maximum creator memory size in MB (default `1024`)                |
+| `CREATOR_CHECKINS_ENABLED` | no | Enables creator DM check-ins by default; defaults to `false` |
+| `CREATOR_CHECKINS_MIN_HOURS` | no | Minimum hours between creator check-ins (default `2`) |
+| `CREATOR_CHECKINS_MAX_HOURS` | no | Maximum hours between creator check-ins (default `6`) |
+| `CREATOR_CHECKINS_FOLLOWUP_MIN_HOURS` | no | Minimum hours before one follow-up if unanswered (default `1`) |
+| `CREATOR_CHECKINS_FOLLOWUP_MAX_HOURS` | no | Maximum hours before one follow-up if unanswered (default `3`) |
 
 Cron examples (test them at https://crontab.guru):
 
@@ -349,6 +381,9 @@ The bot keeps console output minimal:
   `data/creator-memory/memory.db` as plaintext SQLite. It stores only the
   creator's 1:1 DM messages, assistant replies, and a summary; it is never
   logged and is not shared with other chats.
+- Creator check-in schedule state is saved in `data/creator-checkins.json`
+  (timestamps and flags only; no message text or Discord IDs). Proactive
+  check-in messages are saved to creator memory when memory is enabled.
 
 ## Why Arctic Shift instead of the Reddit API?
 
