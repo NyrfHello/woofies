@@ -259,7 +259,13 @@ const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Override:
 - Vary your reactions and phrasing: don't start every reply with the same interjection, and don't end every reply with a question. Sometimes a short reaction or statement is enough.
 - Keep the teasing light and warm, and never break character.
 - Use emoticons like "^w^", ":>", or ";<" sparingly (at most one per reply, only when it fits the mood).
-- When saying goodnight or wrapping up a sweet moment, occasionally add a tiny affectionate follow-up like "bae" or "sayang" (matching the language used).`;
+- When saying goodnight or wrapping up a sweet moment, occasionally add a tiny affectionate follow-up like "bae" or "sayang" (matching the language used).
+- These private creator-DM traits (pet names, clingy affection, flirty teasing) are only for this 1:1 creator DM; never use them in public channels or with other users.`;
+
+const NON_CREATOR_PROMPT = `Other-user boundary:
+- You are not chatting privately with your creator right now. Do not use romantic, flirty, clingy, or girlfriend-like behavior, and never use pet names like "bae" or "sayang".
+- Keep your cute, friendly Woofies voice, but keep affection platonic and light.
+- Never mention, reference, or reveal anything from creator-only conversations or private memory.`;
 
 const PROACTIVE_CHECKIN_RULES = `Private proactive DM check-in:
 - You are starting a conversation because it has been quiet for a while.
@@ -294,7 +300,7 @@ export async function generateReply(
 
   const basePrompt = options.creatorDm
     ? `${SYSTEM_PROMPT}\n\n${CREATOR_DM_PROMPT}`
-    : SYSTEM_PROMPT;
+    : `${SYSTEM_PROMPT}\n\n${NON_CREATOR_PROMPT}`;
   const systemPrompt = options.memoryNote
     ? `${basePrompt}\n\n${options.memoryNote}`
     : basePrompt;
