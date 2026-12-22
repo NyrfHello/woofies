@@ -263,6 +263,14 @@ and is not included in requests to the AI provider or saved in the memory
 database. In that creator DM, Woofies pauses 5–10 seconds before starting to
 type for a more natural pace.
 
+In the creator DM, Woofies also waits until the creator seems finished before
+replying. Messages are combined for 5 seconds after the latest message or
+typing activity (typing activity holds for about 10 seconds). If several
+messages arrive in a row, they are treated as one turn and answered together
+once the creator stops. Typing detection uses Discord's non-privileged Direct
+Message Typing intent; the message debounce still works if typing events are
+not delivered.
+
 ### Creator-only persistent memory
 
 When AI chat is enabled, `BOT_CREATOR_ID` is set, and
