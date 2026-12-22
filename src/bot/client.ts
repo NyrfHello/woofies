@@ -7,7 +7,10 @@ import { handleInteractionCreate } from './events/interactionCreate.js';
 import { startScheduler } from '../scheduler.js';
 import { startCreatorCheckins } from '../creatorCheckins.js';
 import { logger } from '../utils/logger.js';
-import { handleMessageCreate } from './events/messageCreate.js';
+import {
+  handleCreatorDmTyping,
+  handleMessageCreate,
+} from './events/messageCreate.js';
 
 /**
  * Creates the Discord client and wires up all listeners.
@@ -28,6 +31,7 @@ export function createClient(): Client {
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.DirectMessages,
+      GatewayIntentBits.DirectMessageTyping,
       GatewayIntentBits.MessageContent,
     ],
     partials: [Partials.Channel],
@@ -65,6 +69,13 @@ export function createClient(): Client {
     void handleMessageCreate(message, client).catch(() => {
       logger.error('AI message handler failed');
     });
+  });
+  client.on(Events.TypingStart, (typing) => {
+    try {
+      handleCreatorDmTyping(typing);
+    } catch {
+      logger.error('AI typing handler failed');
+    }
   });
   client.on(Events.Error, (error) => logger.error('Discord client error', error));
 
