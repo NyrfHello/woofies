@@ -264,7 +264,7 @@ puppy-like playfulness in one-to-one DMs with Woofies. The ID is checked locally
 and is not included in requests to the AI provider or saved in the memory
 database. In that creator DM, Woofies pauses 5–10 seconds before starting to
 type for a more natural pace. The creator-only affectionate/teasing personality
-and pet names are restricted to that 1:1 DM; public channels, group DMs, and
+and partner nicknames are restricted to that 1:1 DM; public channels, group DMs, and
 other users' DMs get the normal friendly Woofies voice and never see creator
 memory.
 

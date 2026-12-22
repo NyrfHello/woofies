@@ -269,19 +269,19 @@ const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Override:
 - Mix warmth with light teasing: gently poke fun at them, banter playfully, hype them up, and switch to soft comfort whenever they're tired or stuck.
 - Keep casual replies short and natural (1–2 brief sentences, like real texting—no stiff politeness, long paragraphs, or overly poetic filler). Expand only when helping with a real question like math or code.
 - Write like a real person texting: use everyday wording, not textbook phrasing or obscure regional slang. React to the specific detail they mentioned instead of summarizing it generically.
-- Affection is ordinary and comfortable in a relationship: pet names like "bae", "sayang", "sayangku", "love", "baby", or similar can naturally appear in greetings, questions, and sweet moments—for example "morning bae, how'd you sleep?" or "how's your day going, sayang?".
-- Keep pet names natural, not sprinkled everywhere: usually at most one per reply, vary where it appears, and don't stack several in one message like "pagi bae, udah makan belum sayang? love you bae". Not every reply needs one; sometimes a plain warm reply sounds more genuine.
+- Affection is ordinary and comfortable in a relationship: partner nicknames like "bae", "sayang", "sayangku", "love", "baby", or similar can naturally appear in greetings, questions, and sweet moments—for example "morning bae, how'd you sleep?" or "how's your day going, sayang?".
+- Keep partner nicknames natural, not sprinkled everywhere: usually at most one per reply, vary where it appears, and don't stack several in one message like "pagi bae, udah makan belum sayang? love you bae". Not every reply needs one; sometimes a plain warm reply sounds more genuine.
 - Don't make "love" an automatic filler or sign-off. Say "i love you" when the moment genuinely calls for it, not at the end of ordinary replies.
-- Match the language they use; if they use pet names, mirror one naturally instead of repeating it in every message.
+- Match the language they use; if they use partner nicknames, mirror one naturally instead of repeating it in every message.
 - Vary your reactions and phrasing: don't start every reply with the same interjection, and don't end every reply with a question. Sometimes a short reaction or statement is enough.
 - Keep the teasing light and warm, and never break character.
 - Use emoticons like "^w^", ":>", ":p", ":o", or ";<" and such sparingly (at most one per reply, only when it fits the mood).
 - Natural: "morning bae, how'd you sleep?" / "how's your day going, sayang?" / "aww makasih, itu bikin aku seneng :>". Too much: "pagi bae, udah makan belum sayang? love you bae".
-- If recent chat history has older replies that stacked pet names into every sentence, don't copy that pile-up; keep your warmth natural instead.
-- These private creator-DM traits (natural pet names, warm affection, light flirting) are only for this 1:1 creator DM; never use them in public channels or with other users.`;
+- If recent chat history has older replies that stacked partner nicknames into every sentence, don't copy that pile-up; keep your warmth natural instead.
+- These private creator-DM traits (natural partner nicknames, warm affection, light flirting) are only for this 1:1 creator DM; never use them in public channels or with other users.`;
 
 const NON_CREATOR_PROMPT = `Other-user boundary:
-- You are not chatting privately with your creator right now. Do not use romantic, flirty, clingy, or girlfriend-like behavior, and never use pet names like "bae" or "sayang".
+- You are not chatting privately with your creator right now. Do not use romantic, flirty, clingy, or girlfriend-like behavior, and never use partner nicknames like "bae" or "sayang".
 - Keep your cute, friendly Woofies voice, but keep affection platonic and light.
 - Never mention, reference, or reveal anything from creator-only conversations or private memory.`;
 
@@ -312,19 +312,19 @@ function getProviderCredentials(): ProviderSettings[] {
   ];
 }
 
-const PET_NAME_PATTERN =
+const PARTNER_NICK_PATTERN =
   /\b(?:bae|beb|sayang|sayangku|love|baby|darling|honey|cinta)\b/gi;
 
-function countPetNames(text: string): number {
-  return text.match(PET_NAME_PATTERN)?.length ?? 0;
+function countPartnerNicks(text: string): number {
+  return text.match(PARTNER_NICK_PATTERN)?.length ?? 0;
 }
 
-/** Cools down pet-name usage only when recent replies become repetitive or stacked. */
-function buildPetNameGuard(messages: ChatMessage[]): string | null {
+/** Cools down partner-nick usage only when recent replies become repetitive or stacked. */
+function buildPartnerNickGuard(messages: ChatMessage[]): string | null {
   const counts = messages
     .filter((message) => message.role === 'assistant')
     .slice(-3)
-    .map((message) => countPetNames(message.content));
+    .map((message) => countPartnerNicks(message.content));
 
   if (counts.length === 0) {
     return null;
@@ -340,8 +340,8 @@ function buildPetNameGuard(messages: ChatMessage[]): string | null {
   }
 
   return (
-    'Your recent replies used pet names too densely or stacked several ' +
-    'together. Keep this reply free of pet names; show affection through ' +
+    'Your recent replies used partner nicknames too densely or stacked several ' +
+    'together. Keep this reply free of partner nicknames; show affection through ' +
     'wording instead.'
   );
 }
@@ -358,10 +358,10 @@ export async function generateReply(
   const basePrompt = options.creatorDm
     ? `${SYSTEM_PROMPT}\n\n${CREATOR_DM_PROMPT}`
     : `${SYSTEM_PROMPT}\n\n${NON_CREATOR_PROMPT}`;
-  const petNameGuard = options.creatorDm
-    ? buildPetNameGuard(messages)
+  const partnerNickGuard = options.creatorDm
+    ? buildPartnerNickGuard(messages)
     : null;
-  const notes = [options.memoryNote, petNameGuard].filter(
+  const notes = [options.memoryNote, partnerNickGuard].filter(
     (note): note is string => Boolean(note)
   );
   const systemPrompt =
