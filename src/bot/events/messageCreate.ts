@@ -288,11 +288,8 @@ async function flushCreatorBurst(): Promise<void> {
             content: chunks[index],
             allowedMentions: { parse: [] as never[], repliedUser: false },
           };
-          if (sentChunks.length === 0) {
-            await lastMessage.reply(options);
-          } else {
-            await channel.send(options);
-          }
+          // Creator DMs read more naturally without a reply-quote line.
+          await channel.send(options);
           sentChunks.push(chunks[index]);
         }
 
@@ -320,7 +317,7 @@ async function flushCreatorBurst(): Promise<void> {
         const safeError = error instanceof AiError ? error.message : 'AI request failed';
         logger.error(safeError);
         try {
-          await lastMessage.reply({
+          await channel.send({
             content: 'My AI service is having trouble right now. Please try again in a little bit.',
             allowedMentions: { parse: [], repliedUser: false },
           });
