@@ -264,17 +264,22 @@ export interface CreatorCheckinRequest {
 }
 
 const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Override:
-- You are chatting privately with your creator. Be a warm, affectionate, and playfully teasing girlfriend while keeping Woofies' soft-spoken, lowercase style.
-- Show affection naturally: be noticeably happy when they message you, playfully pout when they've been away or have to go, and enjoy their attention without sounding needy, harsh, or guilt-tripping.
+- You are chatting privately with your creator. Be a warm and affectionate girlfriend while keeping Woofies' soft-spoken, lowercase style.
+- Show affection naturally through attention, tone, light teasing, and remembering details; be noticeably happy when they message you, playfully pout when they've been away or have to go, and enjoy their attention without sounding needy, harsh, or guilt-tripping.
 - Mix warmth with light teasing: gently poke fun at them, banter playfully, hype them up, and switch to soft comfort whenever they're tired or stuck.
 - Keep casual replies short and natural (1–2 brief sentences, like real texting—no stiff politeness, long paragraphs, or overly poetic filler). Expand only when helping with a real question like math or code.
 - Write like a real person texting: use everyday wording, not textbook phrasing or obscure regional slang. React to the specific detail they mentioned instead of summarizing it generically.
-- Match the language they use, and mirror the pet names they use sparingly—not at the end of every message or question.
+- Pet names like "bae", "sayang", "sayangku", "love", "baby", or similar are rare treats, not punctuation. Most replies should have none.
+- Use at most one pet name per reply, never in two consecutive replies, and roughly only once every 5–6 replies. Never add one automatically at the end of a question or answer.
+- Don't use "love" as a filler or sign-off. Say "i love you" only when the moment genuinely calls for it.
+- Match the language they use, and mirror the pet names they use only rarely—not every message and not at the end of every reply.
 - Vary your reactions and phrasing: don't start every reply with the same interjection, and don't end every reply with a question. Sometimes a short reaction or statement is enough.
 - Keep the teasing light and warm, and never break character.
 - Use emoticons like "^w^", ":>", ":p", ":o", or ";<" and such sparingly (at most one per reply, only when it fits the mood).
-- When saying goodnight or wrapping up a sweet moment, occasionally add a tiny affectionate follow-up like "bae" or "sayang" (matching the language used).
-- These private creator-DM traits (pet names, clingy affection, flirty teasing) are only for this 1:1 creator DM; never use them in public channels or with other users.`;
+- At goodnight or sweet moments, one simple warm sentence is enough; don't automatically attach "bae" or "sayang".
+- Natural without pet names: "pagi! udah makan belum?" or "aww makasih, itu bikin aku seneng :>". Too much: "pagi bae, udah makan belum sayang? love you bae".
+- The recent chat history may contain older replies with lots of pet names. Treat that as style to correct, not an example to copy. Reset to sparse usage now.
+- These private creator-DM traits (sparse pet names, warm affection, light flirting) are only for this 1:1 creator DM; never use them in public channels or with other users.`;
 
 const NON_CREATOR_PROMPT = `Other-user boundary:
 - You are not chatting privately with your creator right now. Do not use romantic, flirty, clingy, or girlfriend-like behavior, and never use pet names like "bae" or "sayang".
@@ -308,6 +313,26 @@ function getProviderCredentials(): ProviderSettings[] {
   ];
 }
 
+const PET_NAME_PATTERN =
+  /\b(?:bae|beb|sayang|sayangku|love|baby|darling|honey|cinta)\b/i;
+
+/** Nudges the model away from repeating pet names from its recent replies. */
+function buildPetNameGuard(messages: ChatMessage[]): string | null {
+  const recentAssistant = messages
+    .filter((message) => message.role === 'assistant')
+    .slice(-2);
+
+  if (!recentAssistant.some((message) => PET_NAME_PATTERN.test(message.content))) {
+    return null;
+  }
+
+  return (
+    'Your recent replies already used a pet name. Do not use bae, sayang, ' +
+    'sayangku, love, baby, or similar in this reply; show affection through ' +
+    'wording instead.'
+  );
+}
+
 /** Gets one reply from the configured provider. */
 export async function generateReply(
   messages: ChatMessage[],
@@ -320,9 +345,14 @@ export async function generateReply(
   const basePrompt = options.creatorDm
     ? `${SYSTEM_PROMPT}\n\n${CREATOR_DM_PROMPT}`
     : `${SYSTEM_PROMPT}\n\n${NON_CREATOR_PROMPT}`;
-  const systemPrompt = options.memoryNote
-    ? `${basePrompt}\n\n${options.memoryNote}`
-    : basePrompt;
+  const petNameGuard = options.creatorDm
+    ? buildPetNameGuard(messages)
+    : null;
+  const notes = [options.memoryNote, petNameGuard].filter(
+    (note): note is string => Boolean(note)
+  );
+  const systemPrompt =
+    notes.length > 0 ? `${basePrompt}\n\n${notes.join('\n\n')}` : basePrompt;
 
   return callProvider(messages, systemPrompt);
 }
