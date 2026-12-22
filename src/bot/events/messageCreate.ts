@@ -5,6 +5,7 @@ import {
   type MessageCreateOptions,
   type Message as DiscordMessage,
   type TextBasedChannel,
+  type Typing,
 } from 'discord.js';
 import { config } from '../../config.js';
 import {
@@ -32,9 +33,24 @@ import { logger } from '../../utils/logger.js';
 const USER_MINUTE_LIMIT = 3;
 const MAX_ACTIVE_REQUESTS = 2;
 const REQUEST_LIMIT_MS = 60_000;
+const CREATOR_DM_QUIET_MS = 5_000;
+const CREATOR_DM_TYPING_HOLD_MS = 10_000;
 const cooldowns = new Map<string, number>();
 const recentRequests = new Map<string, number[]>();
 let activeRequests = 0;
+
+interface QueuedCreatorMessage {
+  message: Message;
+  text: string;
+  botId: string;
+}
+
+let creatorBurst: QueuedCreatorMessage[] = [];
+let creatorFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let creatorFlushing = false;
+let creatorLastMessageAt = 0;
+let creatorLastTypingAt = 0;
+let creatorMessageVersion = 0;
 
 interface SendableChannel {
   sendTyping(): Promise<void>;
@@ -75,6 +91,251 @@ function reserveRequest(userId: string, conversationKey: string): boolean {
   return true;
 }
 
+async function fetchReplyContext(
+  message: Message,
+  channel: SendableChannel,
+  botId: string
+): Promise<string | undefined> {
+  if (!message.reference?.messageId) return undefined;
+  try {
+    const referenced = await channel.messages.fetch(message.reference.messageId);
+    const referencedText = safePromptText(referenced.content, botId);
+    return referencedText || undefined;
+  } catch {
+    // A missing referenced message does not prevent an answer.
+    return undefined;
+  }
+}
+
+function buildPromptForReply(
+  currentText: string,
+  conversationKey: string,
+  isCreatorDm: boolean,
+  replyContext?: string
+): {
+  prompt: ChatMessage[];
+  memoryNote?: string;
+  usesCreatorMemory: boolean;
+} {
+  const creatorPrompt =
+    isCreatorDm && isCreatorMemoryEnabled()
+      ? buildCreatorMemoryPrompt(currentText, replyContext)
+      : null;
+
+  if (creatorPrompt) {
+    return {
+      prompt: creatorPrompt.messages,
+      memoryNote: creatorPrompt.memoryNote || undefined,
+      usesCreatorMemory: true,
+    };
+  }
+
+  const prompt = [...getConversationHistory(conversationKey)];
+  if (replyContext) {
+    prompt.push({ role: 'user', content: `Replied-to message: ${replyContext}` });
+  }
+  prompt.push({ role: 'user', content: currentText });
+  return { prompt, usesCreatorMemory: false };
+}
+
+function creatorQuietRemainingMs(): number {
+  const now = Date.now();
+  return Math.max(
+    0,
+    Math.max(
+      creatorLastMessageAt + CREATOR_DM_QUIET_MS,
+      creatorLastTypingAt + CREATOR_DM_TYPING_HOLD_MS
+    ) - now
+  );
+}
+
+async function waitUntilCreatorQuiet(): Promise<void> {
+  while (creatorQuietRemainingMs() > 0) {
+    await wait(Math.min(creatorQuietRemainingMs() + 25, 250));
+  }
+}
+
+async function waitForCreatorQuietDelay(
+  delayMs: number,
+  version: number
+): Promise<boolean> {
+  const deadline = Date.now() + delayMs;
+  while (true) {
+    if (creatorMessageVersion !== version) return false;
+    const now = Date.now();
+    const remaining = Math.max(deadline - now, creatorQuietRemainingMs());
+    if (remaining <= 0) return true;
+    await wait(Math.min(remaining + 25, 250));
+  }
+}
+
+function scheduleCreatorFlush(): void {
+  if (creatorFlushTimer) {
+    clearTimeout(creatorFlushTimer);
+    creatorFlushTimer = null;
+  }
+  if (creatorBurst.length === 0 || creatorFlushing) return;
+
+  const delay = Math.max(creatorQuietRemainingMs(), 0) + 25;
+  creatorFlushTimer = setTimeout(() => {
+    creatorFlushTimer = null;
+    void flushCreatorBurst();
+  }, delay);
+  creatorFlushTimer.unref?.();
+}
+
+function queueCreatorDmMessage(message: Message, text: string, botId: string): void {
+  creatorBurst.push({ message, text, botId });
+  creatorLastMessageAt = Date.now();
+  // Sending a message ends the current typing session.
+  creatorLastTypingAt = 0;
+  creatorMessageVersion += 1;
+  if (!creatorFlushing) scheduleCreatorFlush();
+}
+
+/** Extends the quiet window while the creator is still typing in their DM. */
+export function handleCreatorDmTyping(typing: Typing): void {
+  if (!config.ai.enabled || !config.ai.apiKey || !config.ai.model) return;
+  if (typing.user.bot || typing.user.id !== config.creatorUserId) return;
+  if (typing.channel.type !== ChannelType.DM) return;
+
+  creatorLastTypingAt = Date.now();
+  if (!creatorFlushing && creatorBurst.length > 0) {
+    scheduleCreatorFlush();
+  }
+}
+
+async function flushCreatorBurst(): Promise<void> {
+  if (creatorFlushing || creatorBurst.length === 0) return;
+  creatorFlushing = true;
+  let reserved = false;
+
+  try {
+    while (creatorBurst.length > 0) {
+      await waitUntilCreatorQuiet();
+      if (creatorBurst.length === 0) break;
+
+      const conversationKey = `dm:${config.creatorUserId}`;
+      if (!reserved) {
+        if (!reserveRequest(config.creatorUserId, conversationKey)) {
+          creatorBurst = [];
+          break;
+        }
+        reserved = true;
+      }
+
+      const batch = creatorBurst.splice(0);
+      const version = creatorMessageVersion;
+      const combinedText = batch.map((item) => item.text).join('\n');
+      const lastItem = batch[batch.length - 1];
+      const lastMessage = lastItem.message;
+      const channel = lastMessage.channel as unknown as SendableChannel;
+
+      const ready = await waitForCreatorQuietDelay(
+        getCreatorDmTypingDelayMs(),
+        version
+      );
+      if (!ready) {
+        creatorBurst.unshift(...batch);
+        continue;
+      }
+
+      const contexts: string[] = [];
+      for (const item of batch) {
+        const context = await fetchReplyContext(
+          item.message,
+          channel,
+          item.botId
+        );
+        if (context && !contexts.includes(context)) {
+          contexts.push(context);
+        }
+      }
+      const replyContext = contexts.length > 0 ? contexts.join('\n') : undefined;
+      const { prompt, memoryNote, usesCreatorMemory } = buildPromptForReply(
+        combinedText,
+        conversationKey,
+        true,
+        replyContext
+      );
+
+      try {
+        await channel.sendTyping();
+        const response = await generateReply(prompt, {
+          creatorDm: true,
+          memoryNote,
+        });
+        const chunks = splitReply(response, config.ai.maxReplyChars);
+        if (!chunks.length) throw new Error('Empty AI response');
+
+        const sentChunks: string[] = [];
+        let aborted = false;
+        for (let index = 0; index < chunks.length; index += 1) {
+          if (!(await waitForCreatorQuietDelay(0, version))) {
+            aborted = true;
+            break;
+          }
+          await channel.sendTyping();
+          await waitWhileTyping(
+            getReplyDelayMs(chunks[index].length, config.ai.maxReplyChars),
+            () => channel.sendTyping()
+          );
+          if (creatorMessageVersion !== version) {
+            aborted = true;
+            break;
+          }
+          const options = {
+            content: chunks[index],
+            allowedMentions: { parse: [] as never[], repliedUser: false },
+          };
+          if (sentChunks.length === 0) {
+            await lastMessage.reply(options);
+          } else {
+            await channel.send(options);
+          }
+          sentChunks.push(chunks[index]);
+        }
+
+        if (aborted && sentChunks.length === 0) {
+          creatorBurst.unshift(...batch);
+          continue;
+        }
+
+        const storedAssistantText = sentChunks.join('\n');
+        if (storedAssistantText) {
+          if (usesCreatorMemory) {
+            saveCreatorMemoryTurn(combinedText, storedAssistantText);
+          } else {
+            rememberConversationTurn(
+              conversationKey,
+              combinedText,
+              storedAssistantText
+            );
+          }
+          recordAiReply();
+        }
+        if (aborted) continue;
+      } catch (error) {
+        recordAiFailure();
+        const safeError = error instanceof AiError ? error.message : 'AI request failed';
+        logger.error(safeError);
+        try {
+          await lastMessage.reply({
+            content: 'My AI service is having trouble right now. Please try again in a little bit.',
+            allowedMentions: { parse: [], repliedUser: false },
+          });
+        } catch {
+          logger.error('Could not send AI failure reply');
+        }
+      }
+    }
+  } finally {
+    if (reserved) activeRequests -= 1;
+    creatorFlushing = false;
+    if (creatorBurst.length > 0) scheduleCreatorFlush();
+  }
+}
+
 /** Handles only the message triggers listed in the AI chat plan. */
 export async function handleMessageCreate(message: Message, client: Client): Promise<void> {
   if (!config.ai.enabled || !config.ai.apiKey || !config.ai.model) return;
@@ -102,45 +363,23 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
   const isCreatorDm = isOneToOneDm && isCreatorUser(message.author.id);
   if (isCreatorDm) {
     noteCreatorMessage(currentText);
+    queueCreatorDmMessage(message, currentText, client.user.id);
+    return;
   }
   if (!reserveRequest(message.author.id, conversationKey)) return;
 
   try {
-    let replyContext: string | undefined;
-    if (message.reference?.messageId) {
-      try {
-        const referenced = await channel.messages.fetch(message.reference.messageId);
-        const referencedText = safePromptText(referenced.content, client.user.id);
-        if (referencedText) replyContext = referencedText;
-      } catch {
-        // A missing referenced message does not prevent an answer.
-      }
-    }
+    const replyContext = await fetchReplyContext(message, channel, client.user.id);
+    const { prompt, memoryNote } = buildPromptForReply(
+      currentText,
+      conversationKey,
+      false,
+      replyContext
+    );
 
-    const creatorPrompt =
-      isCreatorDm && isCreatorMemoryEnabled()
-        ? buildCreatorMemoryPrompt(currentText, replyContext)
-        : null;
-    let prompt: ChatMessage[];
-    let memoryNote: string | undefined;
-
-    if (creatorPrompt) {
-      prompt = creatorPrompt.messages;
-      memoryNote = creatorPrompt.memoryNote || undefined;
-    } else {
-      prompt = [...getConversationHistory(conversationKey)];
-      if (replyContext) {
-        prompt.push({ role: 'user', content: `Replied-to message: ${replyContext}` });
-      }
-      prompt.push({ role: 'user', content: currentText });
-    }
-
-    if (isCreatorDm) {
-      await wait(getCreatorDmTypingDelayMs());
-    }
     await channel.sendTyping();
     const response = await generateReply(prompt, {
-      creatorDm: isCreatorDm,
+      creatorDm: false,
       memoryNote,
     });
     const chunks = splitReply(response, config.ai.maxReplyChars);
@@ -161,11 +400,7 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
     }
 
     const storedAssistantText = chunks.join('\n');
-    if (creatorPrompt) {
-      saveCreatorMemoryTurn(currentText, storedAssistantText);
-    } else {
-      rememberConversationTurn(conversationKey, currentText, storedAssistantText);
-    }
+    rememberConversationTurn(conversationKey, currentText, storedAssistantText);
     recordAiReply();
   } catch (error) {
     recordAiFailure();
