@@ -26,14 +26,8 @@ import {
 import { recordAiFailure, recordAiReply } from '../../../stats.js';
 
 /**
- * Users who already got the introduction. This is kept in memory only,
- * so it resets when the bot restarts.
- */
-const greetedUsers = new Set();
-
-/**
  * /woof
- * Without a message, greet the user. With a message, use AI chat.
+ * Without a message, reply with a woof. With a message, use AI chat.
  */
 export const woofCommand = {
   data: new SlashCommandBuilder()
@@ -62,12 +56,11 @@ export const woofCommand = {
       if (!config.ai.enabled || !isAiConfigured()) {
         await interaction.reply({
           content: 'my ai chat is turned off or not configured right now :c',
-          ephemeral: true,
         });
         return;
       }
 
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply();
       const safeText = messageText
         .replace(/https?:\/\/\S+/gi, '[link removed]')
         .replace(/<@!?\d+>|<@&\d+>|<#\d+>/g, '[mention removed]')
@@ -125,7 +118,7 @@ export const woofCommand = {
           if (index === 0) {
             await interaction.editReply(replyOptions);
           } else {
-            await interaction.followUp({ ...replyOptions, ephemeral: true });
+            await interaction.followUp(replyOptions);
           }
         }
 
@@ -144,14 +137,6 @@ export const woofCommand = {
       return;
     }
 
-    if (greetedUsers.has(interaction.user.id)) {
-      await interaction.reply('woof woof :3');
-      return;
-    }
-
-    greetedUsers.add(interaction.user.id);
-    await interaction.reply(
-      'howdy! i am woofies :3, you very personal friend that also posts random reddit images whenever you ask. ^w^'
-    );
+    await interaction.reply('woof woof :3');
   },
 };
