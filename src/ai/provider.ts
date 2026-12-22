@@ -11,7 +11,8 @@ export interface ChatMessage {
 export class AiError extends Error {
   constructor(
     message: string,
-    readonly status?: number
+    readonly status?: number,
+    readonly retryable?: boolean
   ) {
     super(message);
     this.name = 'AiError';
@@ -47,69 +48,58 @@ async function requestJson(
   url: string,
   init: RequestInit
 ): Promise<any> {
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    try {
-      const response = await fetch(url, {
-        ...init,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      const text = await response.text();
-
-      if (!response.ok) {
-        const error = new AiError(
-          `AI provider returned HTTP ${response.status}`,
-          response.status
-        );
-
-        if (attempt < MAX_ATTEMPTS && isRetryableStatus(response.status)) {
-          await sleep(RETRY_DELAY_MS);
-          continue;
-        }
-
-        throw error;
-      }
-
-      if (!text.trim()) {
-        throw new AiError('AI provider returned an empty response');
-      }
-
-      try {
-        return JSON.parse(text);
-      } catch {
-        throw new AiError('AI provider returned invalid JSON');
-      }
-    } catch (error) {
-      lastError = error;
-
-      if (error instanceof DOMException && error.name === 'TimeoutError') {
-        if (attempt < MAX_ATTEMPTS) {
-          await sleep(RETRY_DELAY_MS);
-          continue;
-        }
-        throw new AiError('AI provider request timed out');
-      }
-
-      const status = error instanceof AiError ? error.status : undefined;
-      const retryable = status === undefined || isRetryableStatus(status);
-
-      if (attempt < MAX_ATTEMPTS && retryable) {
-        await sleep(RETRY_DELAY_MS);
-        continue;
-      }
-
-      if (error instanceof AiError) {
-        throw error;
-      }
-
-      throw new AiError('AI provider network request failed');
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new AiError('AI provider request timed out');
     }
+    throw new AiError('AI provider network request failed');
   }
 
-  throw lastError instanceof AiError
-    ? lastError
-    : new AiError('AI provider request failed');
+  const text = await response.text();
+
+  if (!response.ok) {
+    throw new AiError(
+      `AI provider returned HTTP ${response.status}`,
+      response.status
+    );
+  }
+
+  if (!text.trim()) {
+    throw new AiError('AI provider returned an empty response');
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AiError('AI provider returned invalid JSON');
+  }
+}
+
+/** True when the next credential or attempt could succeed. */
+function isRetryableError(error: unknown): boolean {
+  if (!(error instanceof AiError)) {
+    return true;
+  }
+
+  if (error.retryable !== undefined) {
+    return error.retryable;
+  }
+
+  if (error.status === undefined) {
+    return true;
+  }
+
+  return (
+    isRetryableStatus(error.status) ||
+    error.status === 401 ||
+    error.status === 403
+  );
 }
 
 /** Calls Gemini's generateContent endpoint. */
@@ -146,7 +136,7 @@ async function callGemini(
   });
 
   if (json?.promptFeedback?.blockReason) {
-    throw new AiError('AI provider blocked the response');
+    throw new AiError('AI provider blocked the response', undefined, false);
   }
 
   const parts = json?.candidates?.[0]?.content?.parts;
@@ -159,7 +149,7 @@ async function callGemini(
     : '';
 
   if (!text.trim()) {
-    throw new AiError('AI provider returned no text');
+    throw new AiError('AI provider returned no text', undefined, false);
   }
 
   return text.trim();
@@ -216,20 +206,44 @@ async function callOpenAiCompatible(
     }
   }
 
-  throw new AiError('AI provider returned no text');
+  throw new AiError('AI provider returned no text', undefined, false);
 }
 
-/** Sends one request to one provider. */
+/**
+ * Tries the primary and fallback credentials in order. Attempts rotate across
+ * keys so a failed primary fails over quickly instead of retrying for a long
+ * time.
+ */
 async function callProvider(
-  settings: ProviderSettings,
   messages: ChatMessage[],
   systemPrompt: string
 ): Promise<string> {
-  if (settings.provider === 'gemini') {
-    return callGemini(settings, messages, systemPrompt);
+  const credentials = getProviderCredentials();
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const settings = credentials[(attempt - 1) % credentials.length];
+
+    try {
+      if (settings.provider === 'gemini') {
+        return await callGemini(settings, messages, systemPrompt);
+      }
+      return await callOpenAiCompatible(settings, messages, systemPrompt);
+    } catch (error) {
+      lastError = error;
+
+      if (attempt < MAX_ATTEMPTS && isRetryableError(error)) {
+        await sleep(RETRY_DELAY_MS);
+        continue;
+      }
+
+      throw error;
+    }
   }
 
-  return callOpenAiCompatible(settings, messages, systemPrompt);
+  throw lastError instanceof AiError
+    ? lastError
+    : new AiError('AI provider request failed');
 }
 
 /** True when AI chat is turned on and has a key and model. */
@@ -280,13 +294,18 @@ const PROACTIVE_FOLLOWUP_RULES = `Private proactive DM follow-up:
 - Keep it to one short casual sentence, lowercase, and match the language your creator mostly uses in recent chats.
 - Gently ask if they are still there or okay, in a soft and caring way. Never guilt-trip them or sound demanding.`;
 
-/** Returns the configured primary provider settings. */
-function getPrimarySettings(): ProviderSettings {
-  return {
+/** Returns the primary credential followed by any fallback API keys. */
+function getProviderCredentials(): ProviderSettings[] {
+  const primary: ProviderSettings = {
     provider: config.ai.provider,
     apiKey: config.ai.apiKey,
     model: config.ai.model,
   };
+
+  return [
+    primary,
+    ...config.ai.fallbackApiKeys.map((apiKey) => ({ ...primary, apiKey })),
+  ];
 }
 
 /** Gets one reply from the configured provider. */
@@ -305,7 +324,7 @@ export async function generateReply(
     ? `${basePrompt}\n\n${options.memoryNote}`
     : basePrompt;
 
-  return callProvider(getPrimarySettings(), messages, systemPrompt);
+  return callProvider(messages, systemPrompt);
 }
 
 /** Generates a short proactive creator DM check-in or follow-up message. */
@@ -334,7 +353,6 @@ export async function generateCreatorCheckin(
       : 'Write the check-in message to your creator now.';
 
   return callProvider(
-    getPrimarySettings(),
     [{ role: 'user', content: trigger }],
     sections.join('\n\n')
   );
@@ -349,5 +367,5 @@ export async function generateText(
     throw new AiError('AI chat is not configured');
   }
 
-  return callProvider(getPrimarySettings(), messages, systemPrompt);
+  return callProvider(messages, systemPrompt);
 }

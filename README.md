@@ -241,9 +241,11 @@ short in-memory conversation history that expires after 30 minutes; the
 optional creator-only persistent memory is described below.
 
 Gemini is the default provider. OpenRouter and Groq can be selected with
-`AI_PROVIDER`. The bot calls only the one provider configured in `.env`.
-Provider model availability and free quotas change, so use a currently
-available model ID from the selected service. Triggering messages and recent
+`AI_PROVIDER`. The bot calls only the one provider configured in `.env`, and
+optionally rotates through extra keys listed in `AI_FALLBACK_API_KEYS` when a
+key fails with `401`/`403`, `429`, `5xx`, or a timeout. Provider model
+availability and free quotas change, so use a currently available model ID
+from the selected service. Triggering messages and recent
 conversation context are sent to that third-party AI provider. Woofies removes
 links and Discord mention markup first, and does not include account names,
 server names, or IDs. Provider data handling depends on the provider and model;
@@ -344,6 +346,7 @@ use `/resetsettings` to go back to the `.env` values.
 | `AI_ENABLED`          | no       | Enables AI chat; defaults to `false`                               |
 | `AI_PROVIDER`         | no       | `gemini`, `openrouter`, or `groq` (default `gemini`)               |
 | `AI_API_KEY`          | no       | API key for the selected AI provider                               |
+| `AI_FALLBACK_API_KEYS` | no      | Comma-separated extra API keys tried in rotation on retryable failures |
 | `AI_MODEL`            | no       | Model ID for the selected provider                                 |
 | `AI_COOLDOWN_SECONDS` | no       | Per-user/channel cooldown (default `8`)                            |
 | `AI_MAX_HISTORY`      | no       | Recent messages kept per conversation (default `8`)                |

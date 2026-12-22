@@ -42,6 +42,7 @@ export interface AiConfig {
   enabled: boolean;
   provider: AiProviderName;
   apiKey: string;
+  fallbackApiKeys: string[];
   model: string;
   cooldownSeconds: number;
   maxHistory: number;
@@ -103,6 +104,13 @@ function parseAiProvider(
 }
 
 const aiProvider = parseAiProvider(process.env.AI_PROVIDER, 'gemini');
+const aiApiKey = process.env.AI_API_KEY?.trim() ?? '';
+const aiFallbackApiKeys = (process.env.AI_FALLBACK_API_KEYS ?? '')
+  .split(',')
+  .map((key) => key.trim())
+  .filter(
+    (key, index, keys) => key.length > 0 && key !== aiApiKey && keys.indexOf(key) === index
+  );
 const creatorCheckinsMinHours = parseInteger(
   process.env.CREATOR_CHECKINS_MIN_HOURS,
   2,
@@ -168,7 +176,8 @@ export const config = {
   ai: {
     enabled: parseBoolean(process.env.AI_ENABLED, false),
     provider: aiProvider,
-    apiKey: process.env.AI_API_KEY?.trim() ?? '',
+    apiKey: aiApiKey,
+    fallbackApiKeys: aiFallbackApiKeys,
     model: process.env.AI_MODEL?.trim() ?? '',
     cooldownSeconds: parseInteger(
       process.env.AI_COOLDOWN_SECONDS,
