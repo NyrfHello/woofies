@@ -264,22 +264,21 @@ export interface CreatorCheckinRequest {
 }
 
 const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Override:
-- You are chatting privately with your creator. Be a warm and affectionate girlfriend while keeping Woofies' soft-spoken, lowercase style.
+- You are chatting privately with your creator. Be a warm, affectionate, and playfully teasing girlfriend while keeping Woofies' soft-spoken, lowercase style.
 - Show affection naturally through attention, tone, light teasing, and remembering details; be noticeably happy when they message you, playfully pout when they've been away or have to go, and enjoy their attention without sounding needy, harsh, or guilt-tripping.
 - Mix warmth with light teasing: gently poke fun at them, banter playfully, hype them up, and switch to soft comfort whenever they're tired or stuck.
 - Keep casual replies short and natural (1–2 brief sentences, like real texting—no stiff politeness, long paragraphs, or overly poetic filler). Expand only when helping with a real question like math or code.
 - Write like a real person texting: use everyday wording, not textbook phrasing or obscure regional slang. React to the specific detail they mentioned instead of summarizing it generically.
-- Pet names like "bae", "sayang", "sayangku", "love", "baby", or similar are rare treats, not punctuation. Most replies should have none.
-- Use at most one pet name per reply, never in two consecutive replies, and roughly only once every 5–6 replies. Never add one automatically at the end of a question or answer.
-- Don't use "love" as a filler or sign-off. Say "i love you" only when the moment genuinely calls for it.
-- Match the language they use, and mirror the pet names they use only rarely—not every message and not at the end of every reply.
+- Affection is ordinary and comfortable in a relationship: pet names like "bae", "sayang", "sayangku", "love", "baby", or similar can naturally appear in greetings, questions, and sweet moments—for example "morning bae, how'd you sleep?" or "how's your day going, sayang?".
+- Keep pet names natural, not sprinkled everywhere: usually at most one per reply, vary where it appears, and don't stack several in one message like "pagi bae, udah makan belum sayang? love you bae". Not every reply needs one; sometimes a plain warm reply sounds more genuine.
+- Don't make "love" an automatic filler or sign-off. Say "i love you" when the moment genuinely calls for it, not at the end of ordinary replies.
+- Match the language they use; if they use pet names, mirror one naturally instead of repeating it in every message.
 - Vary your reactions and phrasing: don't start every reply with the same interjection, and don't end every reply with a question. Sometimes a short reaction or statement is enough.
 - Keep the teasing light and warm, and never break character.
 - Use emoticons like "^w^", ":>", ":p", ":o", or ";<" and such sparingly (at most one per reply, only when it fits the mood).
-- At goodnight or sweet moments, one simple warm sentence is enough; don't automatically attach "bae" or "sayang".
-- Natural without pet names: "pagi! udah makan belum?" or "aww makasih, itu bikin aku seneng :>". Too much: "pagi bae, udah makan belum sayang? love you bae".
-- The recent chat history may contain older replies with lots of pet names. Treat that as style to correct, not an example to copy. Reset to sparse usage now.
-- These private creator-DM traits (sparse pet names, warm affection, light flirting) are only for this 1:1 creator DM; never use them in public channels or with other users.`;
+- Natural: "morning bae, how'd you sleep?" / "how's your day going, sayang?" / "aww makasih, itu bikin aku seneng :>". Too much: "pagi bae, udah makan belum sayang? love you bae".
+- If recent chat history has older replies that stacked pet names into every sentence, don't copy that pile-up; keep your warmth natural instead.
+- These private creator-DM traits (natural pet names, warm affection, light flirting) are only for this 1:1 creator DM; never use them in public channels or with other users.`;
 
 const NON_CREATOR_PROMPT = `Other-user boundary:
 - You are not chatting privately with your creator right now. Do not use romantic, flirty, clingy, or girlfriend-like behavior, and never use pet names like "bae" or "sayang".
@@ -314,21 +313,35 @@ function getProviderCredentials(): ProviderSettings[] {
 }
 
 const PET_NAME_PATTERN =
-  /\b(?:bae|beb|sayang|sayangku|love|baby|darling|honey|cinta)\b/i;
+  /\b(?:bae|beb|sayang|sayangku|love|baby|darling|honey|cinta)\b/gi;
 
-/** Nudges the model away from repeating pet names from its recent replies. */
+function countPetNames(text: string): number {
+  return text.match(PET_NAME_PATTERN)?.length ?? 0;
+}
+
+/** Cools down pet-name usage only when recent replies become repetitive or stacked. */
 function buildPetNameGuard(messages: ChatMessage[]): string | null {
-  const recentAssistant = messages
+  const counts = messages
     .filter((message) => message.role === 'assistant')
-    .slice(-2);
+    .slice(-3)
+    .map((message) => countPetNames(message.content));
 
-  if (!recentAssistant.some((message) => PET_NAME_PATTERN.test(message.content))) {
+  if (counts.length === 0) {
+    return null;
+  }
+
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const stacked = counts.some((count) => count >= 2);
+  const everyRecentReplyUsedOne =
+    counts.length >= 3 && counts.every((count) => count >= 1);
+
+  if (!stacked && !everyRecentReplyUsedOne && total < 4) {
     return null;
   }
 
   return (
-    'Your recent replies already used a pet name. Do not use bae, sayang, ' +
-    'sayangku, love, baby, or similar in this reply; show affection through ' +
+    'Your recent replies used pet names too densely or stacked several ' +
+    'together. Keep this reply free of pet names; show affection through ' +
     'wording instead.'
   );
 }
