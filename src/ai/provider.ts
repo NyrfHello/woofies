@@ -29,7 +29,7 @@ const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1';
 const GROQ_API_URL = 'https://api.groq.com/openai/v1';
 
 const REQUEST_TIMEOUT_MS = 20_000;
-const MAX_ATTEMPTS = 2;
+const MAX_ATTEMPTS = 4;
 const RETRY_DELAY_MS = 800;
 
 /** Waits before retrying a temporary provider failure. */
