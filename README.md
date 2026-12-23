@@ -9,124 +9,7 @@ using [discord.js v14](https://discord.js.org/) and
 posts come from the free [Arctic Shift](https://arctic-shift.photon-reddit.com)
 Reddit archive API.
 
-## How it works
-
-```
-Bot starts
-  └─ logs in to Discord
-       ├─ sets the idle custom status (see /setstatus)
-       ├─ registers slash commands (see /help in Discord)
-       ├─ starts the cron scheduler
-       │    └─ every 6 hours (or the saved cron schedule):
-       │         1. pick a random subreddit from the configured list
-       │         2. download up to 1000 recent posts (10 pages) from the
-       │            Arctic Shift API
-       │         3. keep only posts with a still image (JPG/PNG/WebP)
-       │            that were not already posted; GIFs and videos are
-       │            skipped
-       │         4. pick one at random, check that its image link still
-       │            works, and send it as a Components V2 image card
-       └─ starts AI chat and creator DM check-ins when enabled
-```
-
-You can also trigger a post by hand with the `/post` command at any time.
-
-## Project structure
-
-```
-src/
-├── index.ts                      # Entry point: starts the bot
-├── config.ts                     # Reads .env and exports default settings
-├── version.ts                    # Bot version shown by /version
-├── settings.ts                   # Live settings saved to data/settings.json
-├── stats.ts                      # Anonymous usage counters saved to data/stats.json
-├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
-├── poster.ts                     # Builds the Components V2 post card and sends it to a channel
-├── scheduler.ts                  # Runs poster.ts on a cron schedule
-├── creatorCheckins.ts            # Proactive creator 1:1 DM check-ins
-├── ai/
-│   ├── provider.ts               # AI provider calls, prompts, retries, fallback keys
-│   ├── personality.ts            # Woofies' base personality and style rules
-│   ├── memory.ts                 # Short-term in-memory conversation history
-│   ├── response.ts               # Reply splitting and natural typing delays
-│   ├── creatorChat.ts            # Creator-only memory prompt and check-in context
-│   └── creatorMemory.ts          # Local SQLite persistent creator memory store
-├── utils/
-│   └── logger.ts                 # Tiny timestamped console logger
-└── bot/
-    ├── client.ts                 # Creates the Discord client, wires events
-    ├── presence.ts               # Sets the bot idle custom status
-    ├── registerCommands.ts       # Registers slash commands with Discord
-    ├── commands/
-    │   ├── index.ts              # List of all commands (add new ones here)
-    │   ├── guards.ts             # Shared settings permission check
-    │   ├── posts/                # Posting commands
-    │   │   ├── post.ts           # /post
-    │   │   ├── randompost.ts     # /randompost
-    │   │   ├── randomfrom.ts     # /randomfrom
-    │   │   ├── r.ts              # /r
-    │   │   ├── searchpost.ts     # /searchpost
-    │   │   ├── postfrom.ts       # /postfrom
-    │   │   ├── shuffle.ts        # /shuffle
-    │   │   ├── postid.ts         # /postid
-    │   │   ├── preview.ts        # /preview
-    │   │   └── lastpost.ts       # /lastpost
-    │   ├── info/                 # Info and stats commands
-    │   │   ├── ping.ts           # /ping
-    │   │   ├── version.ts        # /version
-    │   │   ├── uptime.ts         # /uptime
-    │   │   ├── health.ts         # /health
-    │   │   ├── nextpost.ts       # /nextpost
-    │   │   ├── subreddits.ts     # /subreddits
-    │   │   ├── subredditinfo.ts  # /subredditinfo
-    │   │   ├── about.ts          # /about
-    │   │   ├── sources.ts        # /sources
-    │   │   ├── changelog.ts      # /changelog
-    │   │   ├── invite.ts         # /invite
-    │   │   ├── status.ts         # /status
-    │   │   ├── logs.ts           # /logs
-    │   │   ├── errors.ts         # /errors
-    │   │   ├── commandstats.ts   # /commandstats
-    │   │   ├── poststats.ts      # /poststats
-    │   │   ├── help.ts           # /help
-    │   │   └── feedback.ts       # /feedback
-    │   ├── settings/             # Admin, creator, and settings commands (JavaScript)
-    │   │   ├── addsubreddit.js   # /addsubreddit
-    │   │   ├── removesubreddit.js # /removesubreddit
-    │   │   ├── setchannel.js     # /setchannel
-    │   │   ├── setschedule.js    # /setschedule
-    │   │   ├── settimezone.js    # /settimezone
-    │   │   ├── setstatus.js      # /setstatus
-    │   │   ├── pause.js          # /pause
-    │   │   ├── resume.js         # /resume
-    │   │   ├── resetstats.js     # /resetstats
-    │   │   ├── resetsettings.js  # /resetsettings
-    │   │   ├── diagnose.js       # /diagnose
-    │   │   └── creatorconf.js    # /creatorconf
-    │   └── testing/              # Test and chat commands (JavaScript)
-    │       ├── testpost.js       # /testpost
-    │       └── woof.js           # /woof
-    └── events/
-        ├── interactionCreate.ts  # Finds and runs the command that was used
-        └── messageCreate.ts      # Handles AI chat replies and creator typing debounce
-```
-
-The core bot and most commands are TypeScript (`.ts`). The settings and testing
-commands are plain JavaScript (`.js`). Both types build together into `dist/`.
-
-Rule of thumb for where to put code:
-
-- Talking to Reddit -> `reddit.ts`
-- Talking to Discord messages -> `poster.ts`
-- Timing -> `scheduler.ts`
-- Saved bot settings -> `settings.ts`
-- AI provider calls and character rules -> `ai/provider.ts` and `ai/personality.ts`
-- Creator DM memory and check-ins -> `ai/creatorChat.ts`, `ai/creatorMemory.ts`, and `creatorCheckins.ts`
-- New slash command -> a new file in the matching folder under
-  `bot/commands/` (`posts`, `info`, `settings`, or `testing`) and add it to
-  `commands/index.ts`
-
-## Setup
+## Quick start
 
 1. **Create a Discord bot**
    - Go to https://discord.com/developers/applications -> New Application -> Bot.
@@ -160,7 +43,18 @@ Rule of thumb for where to put code:
    Use `/randompost subreddit:<name>` to post from any subreddit on the spot.
    Type `/help` to see every command.
 
-## Slash commands
+## Core commands
+
+| Command | What it does |
+| --- | --- |
+| `/post` | Sends a random post from a configured subreddit into the current channel or DM |
+| `/randompost subreddit:<name>` | Sends a random post from **any** subreddit, e.g. `r/aww` or `r/antimeme` |
+| `/r subreddit:<name>` | Short alias for `/randompost` |
+| `/woof [message:<text>]` | Says hi, or asks Woofies a question (needs AI chat configured) |
+| `/help [command:<name>]` | Lists all commands or shows detailed usage for one command |
+
+<details>
+<summary>All slash commands</summary>
 
 All commands work in server channels, the bot's **direct messages**, and
 group DMs (with a user install). Use `/help` in Discord for a quick overview.
@@ -219,7 +113,12 @@ is limited to the configured creator and works wherever the app is available.
 | `/testpost` | Checks channel permissions and sends a test card (server admins only when used in a server) |
 | `/woof [message:<text>]` | Says hi, or asks Woofies a question with the message option (replies publicly and needs AI chat configured) |
 
-## Install to your account (user install)
+</details>
+
+<details>
+<summary>User install & direct messages</summary>
+
+### Install to your account (user install)
 
 So the app is available everywhere — in your server, the bot's DM, and any
 other DM or group DM — enable **User Install** and add it to your account:
@@ -237,7 +136,7 @@ server. Replies are sent through the interaction, so commands also work in
 servers where only you have the app installed (you may not have permission to
 send messages there if you can't normally).
 
-## Direct messages
+### Direct messages
 
 `/post` and `/randompost` work in:
 - the bot's DM (click the bot → **Message**), and
@@ -251,7 +150,10 @@ Note: global commands can take up to an hour to appear after changes (Discord
 limitation). Scheduled posts still go to the configured channel (from
 `DISCORD_CHANNEL_ID` or `/setchannel`), not to DMs.
 
-## AI chat
+</details>
+
+<details>
+<summary>AI chat</summary>
 
 AI chat is disabled by default. To enable it, add an API key and model in
 `.env`, set `AI_ENABLED=true`, and enable **Message Content Intent** in the
@@ -353,7 +255,10 @@ again.
 - After changing commands, registering `/creatorconf` globally can take up to
   an hour to appear in Discord.
 
-## Configuration (`.env` and saved settings)
+</details>
+
+<details>
+<summary>Configuration & environment variables</summary>
 
 `.env` provides the starting defaults. Changes made with `/addsubreddit`,
 `/removesubreddit`, `/setchannel`, `/setschedule`, `/settimezone`,
@@ -392,7 +297,132 @@ Cron examples (test them at https://crontab.guru):
 - `0 9,13,17,21 * * *` -> 4 fixed times per day
 - `0 12 * * *` -> once a day at noon
 
-## Images
+</details>
+
+<details>
+<summary>Project structure & development</summary>
+
+```
+src/
+├── index.ts                      # Entry point: starts the bot
+├── config.ts                     # Reads .env and exports default settings
+├── version.ts                    # Bot version shown by /version
+├── settings.ts                   # Live settings saved to data/settings.json
+├── stats.ts                      # Anonymous usage counters saved to data/stats.json
+├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
+├── poster.ts                     # Builds the Components V2 post card and sends it to a channel
+├── scheduler.ts                  # Runs poster.ts on a cron schedule
+├── creatorCheckins.ts            # Proactive creator 1:1 DM check-ins
+├── ai/
+│   ├── provider.ts               # AI provider calls, prompts, retries, fallback keys
+│   ├── personality.ts            # Woofies' base personality and style rules
+│   ├── memory.ts                 # Short-term in-memory conversation history
+│   ├── response.ts               # Reply splitting and natural typing delays
+│   ├── creatorChat.ts            # Creator-only memory prompt and check-in context
+│   └── creatorMemory.ts          # Local SQLite persistent creator memory store
+├── utils/
+│   └── logger.ts                 # Tiny timestamped console logger
+└── bot/
+    ├── client.ts                 # Creates the Discord client, wires events
+    ├── presence.ts               # Sets the bot idle custom status
+    ├── registerCommands.ts       # Registers slash commands with Discord
+    ├── commands/
+    │   ├── index.ts              # List of all commands (add new ones here)
+    │   ├── guards.ts             # Shared settings permission check
+    │   ├── posts/                # Posting commands
+    │   │   ├── post.ts           # /post
+    │   │   ├── randompost.ts     # /randompost
+    │   │   ├── randomfrom.ts     # /randomfrom
+    │   │   ├── r.ts              # /r
+    │   │   ├── searchpost.ts     # /searchpost
+    │   │   ├── postfrom.ts       # /postfrom
+    │   │   ├── shuffle.ts        # /shuffle
+    │   │   ├── postid.ts         # /postid
+    │   │   ├── preview.ts        # /preview
+    │   │   └── lastpost.ts       # /lastpost
+    │   ├── info/                 # Info and stats commands
+    │   │   ├── ping.ts           # /ping
+    │   │   ├── version.ts        # /version
+    │   │   ├── uptime.ts         # /uptime
+    │   │   ├── health.ts         # /health
+    │   │   ├── nextpost.ts       # /nextpost
+    │   │   ├── subreddits.ts     # /subreddits
+    │   │   ├── subredditinfo.ts  # /subredditinfo
+    │   │   ├── about.ts          # /about
+    │   │   ├── sources.ts        # /sources
+    │   │   ├── changelog.ts      # /changelog
+    │   │   ├── invite.ts         # /invite
+    │   │   ├── status.ts         # /status
+    │   │   ├── logs.ts           # /logs
+    │   │   ├── errors.ts         # /errors
+    │   │   ├── commandstats.ts   # /commandstats
+    │   │   ├── poststats.ts      # /poststats
+    │   │   ├── help.ts           # /help
+    │   │   └── feedback.ts       # /feedback
+    │   ├── settings/             # Admin, creator, and settings commands (JavaScript)
+    │   │   ├── addsubreddit.js   # /addsubreddit
+    │   │   ├── removesubreddit.js # /removesubreddit
+    │   │   ├── setchannel.js     # /setchannel
+    │   │   ├── setschedule.js    # /setschedule
+    │   │   ├── settimezone.js    # /settimezone
+    │   │   ├── setstatus.js      # /setstatus
+    │   │   ├── pause.js          # /pause
+    │   │   ├── resume.js         # /resume
+    │   │   ├── resetstats.js     # /resetstats
+    │   │   ├── resetsettings.js  # /resetsettings
+    │   │   ├── diagnose.js       # /diagnose
+    │   │   └── creatorconf.js    # /creatorconf
+    │   └── testing/              # Test and chat commands (JavaScript)
+    │       ├── testpost.js       # /testpost
+    │       └── woof.js           # /woof
+    └── events/
+        ├── interactionCreate.ts  # Finds and runs the command that was used
+        └── messageCreate.ts      # Handles AI chat replies and creator typing debounce
+```
+
+The core bot and most commands are TypeScript (`.ts`). The settings and testing
+commands are plain JavaScript (`.js`). Both types build together into `dist/`.
+
+Rule of thumb for where to put code:
+
+- Talking to Reddit -> `reddit.ts`
+- Talking to Discord messages -> `poster.ts`
+- Timing -> `scheduler.ts`
+- Saved bot settings -> `settings.ts`
+- AI provider calls and character rules -> `ai/provider.ts` and `ai/personality.ts`
+- Creator DM memory and check-ins -> `ai/creatorChat.ts`, `ai/creatorMemory.ts`, and `creatorCheckins.ts`
+- New slash command -> a new file in the matching folder under
+  `bot/commands/` (`posts`, `info`, `settings`, or `testing`) and add it to
+  `commands/index.ts`
+
+</details>
+
+<details>
+<summary>How it works & images</summary>
+
+### How it works
+
+```
+Bot starts
+  └─ logs in to Discord
+       ├─ sets the idle custom status (see /setstatus)
+       ├─ registers slash commands (see /help in Discord)
+       ├─ starts the cron scheduler
+       │    └─ every 6 hours (or the saved cron schedule):
+       │         1. pick a random subreddit from the configured list
+       │         2. download up to 1000 recent posts (10 pages) from the
+       │            Arctic Shift API
+       │         3. keep only posts with a still image (JPG/PNG/WebP)
+       │            that were not already posted; GIFs and videos are
+       │            skipped
+       │         4. pick one at random, check that its image link still
+       │            works, and send it as a Components V2 image card
+       └─ starts AI chat and creator DM check-ins when enabled
+```
+
+You can also trigger a post by hand with the `/post` command at any time.
+
+### Images
 
 Posts use Discord's **Components V2** cards: a container with the Reddit-orange
 stripe and a media gallery showing the post's image.
@@ -404,7 +434,34 @@ stripe and a media gallery showing the post's image.
   are skipped and another random post is tried, so the card does not show a
   broken image.
 
-## Logging and privacy
+</details>
+
+<details>
+<summary>Why Arctic Shift instead of the Reddit API?</summary>
+
+Reddit now blocks most unauthenticated requests with `403`, and it has stopped
+issuing new API apps to many accounts (`Max clients have been reached`).
+Arctic Shift is a free public archive of Reddit posts with no API key, so the
+bot downloads the latest posts from a subreddit and picks one at random.
+
+Things to know:
+
+- Posts usually appear in the archive within minutes, but scores can lag.
+- The bot looks through up to **1000 recent posts** per subreddit
+  (`MAX_POSTS_TO_SEARCH` in `src/reddit.ts`) so random picks come from a much
+  larger pool than just the newest 100.
+- Very new subreddits or private/banned subreddits may return nothing.
+- Only posts with a still image (JPG/PNG/WebP) and not sent recently can be
+  posted. GIFs and videos are skipped. One is picked at random from the pool,
+  regardless of upvote count. Very new subreddits or ones without many image
+  posts may return nothing.
+- If the archive is down, the bot retries 3 times and logs an error; the next
+  scheduled run will try again.
+
+</details>
+
+<details>
+<summary>Logging & privacy</summary>
 
 The bot keeps console output minimal:
 
@@ -426,30 +483,14 @@ The bot keeps console output minimal:
   (timestamps and flags only; no message text or Discord IDs). Proactive
   check-in messages are saved to creator memory when memory is enabled.
 
-## Why Arctic Shift instead of the Reddit API?
+</details>
 
-Reddit now blocks most unauthenticated requests with `403`, and it has stopped
-issuing new API apps to many accounts (`Max clients have been reached`).
-Arctic Shift is a free public archive of Reddit posts with no API key, so the
-bot downloads the latest posts from a subreddit and picks one at random.
-
-Things to know:
-
-- Posts usually appear in the archive within minutes, but scores can lag.
-- The bot looks through up to **1000 recent posts** per subreddit
-  (`MAX_POSTS_TO_SEARCH` in `src/reddit.ts`) so random picks come from a much
-  larger pool than just the newest 100.
-- Very new subreddits or private/banned subreddits may return nothing.
-- Only posts with a still image (JPG/PNG/WebP) and not sent recently can be
-  posted. GIFs and videos are skipped. One is picked at random from the pool,
-  regardless of upvote count. Very new subreddits or ones without many image
-  posts may return nothing.
-- If the archive is down, the bot retries 3 times and logs an error; the next
-  scheduled run will try again.
-
-## Possible next steps
+<details>
+<summary>Possible next steps</summary>
 
 - Save the "already posted" IDs to a file or database (right now they reset on restart)
 - Make settings per-server (right now all servers share one global `data/settings.json`)
 - Support Reddit gallery posts (currently only single image posts)
 - Persistent scheduler (right now, if the bot restarts, the next cron tick may be delayed)
+
+</details>
