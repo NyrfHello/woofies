@@ -1,7 +1,7 @@
 # Woofies
 
 A Discord bot that posts random Reddit image posts to a channel on a schedule
-(by default: 4 times a day, every 6 hours).
+(by default: 4 times a day, every 6 hours) and can chat with people using AI.
 
 Built mostly with TypeScript and some plain JavaScript,
 using [discord.js v14](https://discord.js.org/) and
@@ -14,17 +14,19 @@ Reddit archive API.
 ```
 Bot starts
   └─ logs in to Discord
+       ├─ sets the idle custom status (see /setstatus)
        ├─ registers slash commands (see /help in Discord)
-       └─ starts the cron scheduler
-            └─ every 6 hours (or the saved cron schedule):
-                 1. pick a random subreddit from the configured list
-                 2. download up to 1000 recent posts (10 pages) from the
-                    Arctic Shift API
-                 3. keep only posts with a still image (JPG/PNG/WebP)
-                    that were not already posted; GIFs and videos are
-                    skipped
-                 4. pick one at random, check that its image link still
-                    works, and send it as a Components V2 image card
+       ├─ starts the cron scheduler
+       │    └─ every 6 hours (or the saved cron schedule):
+       │         1. pick a random subreddit from the configured list
+       │         2. download up to 1000 recent posts (10 pages) from the
+       │            Arctic Shift API
+       │         3. keep only posts with a still image (JPG/PNG/WebP)
+       │            that were not already posted; GIFs and videos are
+       │            skipped
+       │         4. pick one at random, check that its image link still
+       │            works, and send it as a Components V2 image card
+       └─ starts AI chat and creator DM check-ins when enabled
 ```
 
 You can also trigger a post by hand with the `/post` command at any time.
@@ -41,11 +43,19 @@ src/
 ├── reddit.ts                     # Fetches recent posts from Arctic Shift, returns RedditPost
 ├── poster.ts                     # Builds the Components V2 post card and sends it to a channel
 ├── scheduler.ts                  # Runs poster.ts on a cron schedule
+├── creatorCheckins.ts            # Proactive creator 1:1 DM check-ins
+├── ai/
+│   ├── provider.ts               # AI provider calls, prompts, retries, fallback keys
+│   ├── personality.ts            # Woofies' base personality and style rules
+│   ├── memory.ts                 # Short-term in-memory conversation history
+│   ├── response.ts               # Reply splitting and natural typing delays
+│   ├── creatorChat.ts            # Creator-only memory prompt and check-in context
+│   └── creatorMemory.ts          # Local SQLite persistent creator memory store
 ├── utils/
 │   └── logger.ts                 # Tiny timestamped console logger
 └── bot/
     ├── client.ts                 # Creates the Discord client, wires events
-    ├── presence.ts               # Sets the bot custom status
+    ├── presence.ts               # Sets the bot idle custom status
     ├── registerCommands.ts       # Registers slash commands with Discord
     ├── commands/
     │   ├── index.ts              # List of all commands (add new ones here)
@@ -80,7 +90,7 @@ src/
     │   │   ├── poststats.ts      # /poststats
     │   │   ├── help.ts           # /help
     │   │   └── feedback.ts       # /feedback
-    │   ├── settings/             # Admin and settings commands (JavaScript)
+    │   ├── settings/             # Admin, creator, and settings commands (JavaScript)
     │   │   ├── addsubreddit.js   # /addsubreddit
     │   │   ├── removesubreddit.js # /removesubreddit
     │   │   ├── setchannel.js     # /setchannel
@@ -91,11 +101,14 @@ src/
     │   │   ├── resume.js         # /resume
     │   │   ├── resetstats.js     # /resetstats
     │   │   ├── resetsettings.js  # /resetsettings
-    │   │   └── diagnose.js       # /diagnose
-    │   └── testing/              # Test commands (JavaScript)
-    │       └── testpost.js       # /testpost
+    │   │   ├── diagnose.js       # /diagnose
+    │   │   └── creatorconf.js    # /creatorconf
+    │   └── testing/              # Test and chat commands (JavaScript)
+    │       ├── testpost.js       # /testpost
+    │       └── woof.js           # /woof
     └── events/
-        └── interactionCreate.ts  # Finds and runs the command that was used
+        ├── interactionCreate.ts  # Finds and runs the command that was used
+        └── messageCreate.ts      # Handles AI chat replies and creator typing debounce
 ```
 
 The core bot and most commands are TypeScript (`.ts`). The settings and testing
@@ -107,6 +120,8 @@ Rule of thumb for where to put code:
 - Talking to Discord messages -> `poster.ts`
 - Timing -> `scheduler.ts`
 - Saved bot settings -> `settings.ts`
+- AI provider calls and character rules -> `ai/provider.ts` and `ai/personality.ts`
+- Creator DM memory and check-ins -> `ai/creatorChat.ts`, `ai/creatorMemory.ts`, and `creatorCheckins.ts`
 - New slash command -> a new file in the matching folder under
   `bot/commands/` (`posts`, `info`, `settings`, or `testing`) and add it to
   `commands/index.ts`
@@ -127,6 +142,9 @@ Rule of thumb for where to put code:
    cp .env.example .env
    # Edit .env: fill in DISCORD_TOKEN and DISCORD_CHANNEL_ID
    ```
+
+   Node.js 22.13 or newer is required (for the optional persistent creator
+   memory). The bot then starts on an idle custom status.
 
    - `DISCORD_CHANNEL_ID`: right-click a channel in Discord -> Copy Channel ID
      (enable Developer Mode in Discord settings to see this option).
@@ -153,7 +171,8 @@ Info commands (`/ping`, `/version`, `/uptime`, `/health`, `/nextpost`,
 them. `/preview` and settings replies stay
 ephemeral (only the person using the command sees them). Settings commands are
 limited to server admins (members with **Manage Server**) in a server, and the
-bot's own DM.
+bot's own DM. Other DMs and group DMs cannot change bot settings. `/creatorconf`
+is limited to the configured creator and works wherever the app is available.
 
 | Command | What it does |
 | --- | --- |
@@ -196,8 +215,9 @@ bot's own DM.
 | `/resetstats` | Admin-only: resets anonymous counters and error history |
 | `/resetsettings` | Admin-only: resets all saved settings back to the `.env` defaults |
 | `/diagnose` | Admin-only: checks the scheduled channel, cron, timezone, archive API, and last error |
+| `/creatorconf [enabled:<true\|false>]` | Creator-only: enables, disables, or toggles random creator DM check-ins (omit `enabled` to toggle) |
 | `/testpost` | Checks channel permissions and sends a test card (server admins only when used in a server) |
-| `/woof [message:<text>]` | Says hi, or privately asks Woofies a question with the message option |
+| `/woof [message:<text>]` | Says hi, or asks Woofies a question with the message option (replies publicly and needs AI chat configured) |
 
 ## Install to your account (user install)
 
@@ -236,16 +256,20 @@ limitation). Scheduled posts still go to the configured channel (from
 AI chat is disabled by default. To enable it, add an API key and model in
 `.env`, set `AI_ENABLED=true`, and enable **Message Content Intent** in the
 Discord Developer Portal. The bot listens for direct mentions in servers and
-group DMs, and replies to every message in a one-to-one DM. Other chats use a
-short in-memory conversation history that expires after 30 minutes; the
-optional creator-only persistent memory is described below.
+group DMs, and replies to every message in a one-to-one DM. It ignores bot,
+webhook, and system messages, empty messages, and mature channels. Replies to
+a message include the referenced message as context. Other chats use a short
+in-memory conversation history that expires after 30 minutes; the optional
+creator-only persistent memory is described below. The `/woof message:<text>`
+slash command also uses the same AI chat.
 
 Gemini is the default provider. OpenRouter and Groq can be selected with
 `AI_PROVIDER`. The bot calls only the one provider configured in `.env`, and
 optionally rotates through extra keys listed in `AI_FALLBACK_API_KEYS` when a
-key fails with `401`/`403`, `429`, `5xx`, or a timeout. Provider model
-availability and free quotas change, so use a currently available model ID
-from the selected service. Triggering messages and recent
+key fails with `401`/`403`, `429`, `5xx`, or a timeout. It makes up to 4
+provider attempts with a short delay between retryable failures. Provider
+model availability and free quotas change, so use a currently available model
+ID from the selected service. Triggering messages and recent
 conversation context are sent to that third-party AI provider. Woofies removes
 links and Discord mention markup first, and does not include account names,
 server names, or IDs. Provider data handling depends on the provider and model;
@@ -256,8 +280,9 @@ locally as described below.
 
 AI chat limits are three requests per user per minute, an eight-second
 per-user/channel cooldown, at most two simultaneous requests, and a 20-second
-provider timeout. Failed requests are counted anonymously and do not interrupt
-scheduled posts or commands.
+provider timeout per attempt. Replies are split into up to four short Discord
+messages with a natural typing delay. Failed requests are counted anonymously
+and do not interrupt scheduled posts or commands.
 
 Set `BOT_CREATOR_ID` to a Discord user ID to give that account a little extra
 puppy-like playfulness in one-to-one DMs with Woofies. The ID is checked locally
@@ -266,7 +291,9 @@ database. In that creator DM, Woofies pauses 5–10 seconds before starting to
 type for a more natural pace. The creator-only affectionate/teasing personality
 and partner nicknames are restricted to that 1:1 DM; public channels, group DMs, and
 other users' DMs get the normal friendly Woofies voice and never see creator
-memory.
+memory. Good-morning and goodnight phrases ("good morning", "good night", and
+"sweet dreams") are always written in English, and a goodnight reply includes
+"i love you".
 
 In the creator DM, Woofies also waits until the creator seems finished before
 replying. Messages are combined for 5 seconds after the latest message or
@@ -330,9 +357,9 @@ again.
 
 `.env` provides the starting defaults. Changes made with `/addsubreddit`,
 `/removesubreddit`, `/setchannel`, `/setschedule`, `/settimezone`,
-`/setstatus`, `/pause`, and `/resume` are saved to `data/settings.json`
-(ignored by git) and override those defaults. Delete `data/settings.json` or
-use `/resetsettings` to go back to the `.env` values.
+`/setstatus`, `/pause`, `/resume`, and `/creatorconf` are saved to
+`data/settings.json` (ignored by git) and override those defaults. Delete
+`data/settings.json` or use `/resetsettings` to go back to the `.env` values.
 
 | Variable              | Required | Description                                                        |
 | --------------------- | -------- | ------------------------------------------------------------------ |
@@ -341,7 +368,7 @@ use `/resetsettings` to go back to the `.env` values.
 | `SUBREDDITS`          | no       | Default comma-separated list, e.g. `antimeme,memes,meirl`          |
 | `POST_CRON`           | no       | Default cron schedule, `0 */6 * * *` (every 6 hours)               |
 | `TIMEZONE`            | no       | Default IANA timezone for cron and `/nextpost`, e.g. `UTC` (defaults to the system timezone) |
-| `BOT_STATUS`          | no       | Custom status text under the bot's name (default `woof woof at you cutely :3`) |
+| `BOT_STATUS`          | no       | Custom status text under the bot's name; presence stays idle (default `woof woof at you cutely :3`) |
 | `BOT_CREATOR_ID`       | no       | Discord user ID for the creator DM persona and optional persistent memory |
 | `AI_ENABLED`          | no       | Enables AI chat; defaults to `false`                               |
 | `AI_PROVIDER`         | no       | `gemini`, `openrouter`, or `groq` (default `gemini`)               |
