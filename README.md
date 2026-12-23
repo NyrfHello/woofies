@@ -198,6 +198,7 @@ bot's own DM.
 | `/diagnose` | Admin-only: checks the scheduled channel, cron, timezone, archive API, and last error |
 | `/testpost` | Checks channel permissions and sends a test card (server admins only when used in a server) |
 | `/woof [message:<text>]` | Says hi, or privately asks Woofies a question with the message option |
+| `/dmchatdel` | In another person's DM with Woofies, deletes only Woofies' messages in that DM. It never deletes the other person's messages and refuses to run in the creator's DM. |
 
 ## Install to your account (user install)
 
