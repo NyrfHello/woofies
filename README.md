@@ -9,6 +9,15 @@ using [discord.js v14](https://discord.js.org/) and
 posts come from the free [Arctic Shift](https://arctic-shift.photon-reddit.com)
 Reddit archive API.
 
+## Quick install
+
+No cloning needed just add Woofies directly:
+
+- **User install** (works in your servers, DMs, and group DMs):
+  [Add to my account](https://discord.com/oauth2/authorize?client_id=1583465692009726046&integration_type=1&scope=applications.commands)
+- **Server install** (adds the bot to a server):
+  [Invite to a server](https://discord.com/oauth2/authorize?client_id=1583465692009726046&scope=bot%20applications.commands&permissions=3072)
+
 ## Quick start
 
 1. **Create a Discord bot**
