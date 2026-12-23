@@ -50,9 +50,6 @@ import { setStatusCommand } from './settings/setstatus.js';
 import { setTimezoneCommand } from './settings/settimezone.js';
 import { creatorConfCommand } from './settings/creatorconf.js';
 
-// Chat commands
-import { dmChatDelCommand } from './chat/dmchatdel.js';
-
 // Testing commands
 import { testPostCommand } from './testing/testpost.js';
 import { woofCommand } from './testing/woof.js';
@@ -119,9 +116,6 @@ export const commands: Command[] = [
   resetSettingsCommand,
   diagnoseCommand,
   creatorConfCommand,
-
-  // Chat
-  dmChatDelCommand,
 
   // Testing
   testPostCommand,
