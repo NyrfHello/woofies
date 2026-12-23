@@ -83,8 +83,6 @@ const commandDetails: Record<string, string> = {
     '`/testpost` — checks posting permissions and sends a test card (admin-only in servers).',
   woof:
     '`/woof [message:<text>]` — say hi, or ask Woofies a question with the message option.',
-  dmchatdel:
-    '`/dmchatdel` — deletes my messages in this friend DM. It never deletes your messages and will not run in the creator DM.',
 };
 
 /** The help text is split into pages so each stays under Discord's limit. */
@@ -143,11 +141,10 @@ const HELP_PAGES: string[] = [
     '`/diagnose` — check channel, schedule, timezone, and archive setup',
   ].join('\n'),
   [
-    '**Woofies commands — Chat & testing**',
+    '**Woofies commands — Testing**',
     '',
     '`/testpost` — check posting permissions and send a test card',
     '`/woof [message:<text>]` — say hi or privately chat with Woofies',
-    '`/dmchatdel` — delete my messages in this DM (friend DMs only)',
   ].join('\n'),
 ];
 
