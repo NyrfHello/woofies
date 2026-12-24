@@ -4,6 +4,7 @@ import type { Client } from 'discord.js';
 import { config } from './config.js';
 import { settings } from './settings.js';
 import { logger } from './utils/logger.js';
+import { writeFileAtomic } from './utils/atomicWrite.js';
 import {
   generateCreatorCheckin,
   isAiConfigured,
@@ -96,8 +97,7 @@ let processing = false;
 
 function saveState(): void {
   try {
-    fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
-    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + '\n', 'utf8');
+    writeFileAtomic(STATE_FILE, JSON.stringify(state, null, 2) + '\n');
   } catch {
     logger.error('Could not save creator check-in state');
   }
