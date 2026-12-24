@@ -1,0 +1,121 @@
+#!/bin/sh
+set -eu
+
+HOST="${WOOFIES_HOST:-root@100.70.227.99}"
+REPO="${WOOFIES_REPO:-$HOME/Projects/woofies}"
+LOG="${WOOFIES_LOG:-/var/log/woofies.log}"
+
+usage() {
+  cat <<'EOF'
+Usage: woofies <command>
+
+Commands:
+  status        Show OpenRC service status and process info
+  logs [N]      Follow live bot logs (default: 50 lines; Ctrl+C to exit)
+  errors [N]    Show recent [ERROR] lines (default: 40)
+  restart       Restart the bot and confirm status
+  start         Start the bot and confirm status
+  stop          Stop the bot
+  backup        Run a backup now and list /srv/bot/backups
+  health        Check bot status, disk/RAM, latest backup, log size, and Arctic Shift
+  deploy        Push main to origin and server
+EOF
+}
+
+require_digits() {
+  case "$1" in
+    ''|*[!0-9]*)
+      echo "Error: expected a positive number, got '$1'" >&2
+      exit 1
+      ;;
+  esac
+}
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  status)
+    ssh "$HOST" '
+      SVC="/sbin/rc-service"; [ "$(id -u)" -eq 0 ] || SVC="sudo -n /sbin/rc-service"
+      $SVC woofies status
+      ps -o pid,user,etime,rss,args | grep "[d]ist/index.js" || true
+    '
+    ;;
+  logs)
+    lines="${1:-50}"
+    require_digits "$lines"
+    exec ssh -t "$HOST" "tail -n $lines -f '$LOG'"
+    ;;
+  errors)
+    lines="${1:-40}"
+    require_digits "$lines"
+    ssh "$HOST" "
+      out=\"\$(grep -n '\\[ERROR\\]' '$LOG' 2>/dev/null | tail -n $lines || true)\"
+      if [ -n \"\$out\" ]; then
+        printf '%s\n' \"\$out\"
+      else
+        echo 'No errors logged.'
+      fi
+    "
+    ;;
+  restart|start)
+    ssh "$HOST" "
+      SVC='/sbin/rc-service'; [ \"\$(id -u)\" -eq 0 ] || SVC='sudo -n /sbin/rc-service'
+      \$SVC woofies $cmd && \$SVC woofies status
+    "
+    ;;
+  stop)
+    ssh "$HOST" '
+      SVC="/sbin/rc-service"; [ "$(id -u)" -eq 0 ] || SVC="sudo -n /sbin/rc-service"
+      $SVC woofies stop
+    '
+    ;;
+  backup)
+    ssh "$HOST" 'sh /srv/bot/repo/deploy/backup.sh && ls -lh /srv/bot/backups'
+    ;;
+  health)
+    ssh "$HOST" "
+      echo '=== SERVICE ==='
+      SVC='/sbin/rc-service'; [ \"\$(id -u)\" -eq 0 ] || SVC='sudo -n /sbin/rc-service'
+      \$SVC woofies status || true
+      ps -o pid,user,etime,rss,args | grep '[d]ist/index.js' || true
+      echo '=== DISK & RAM ==='
+      df -h /srv/bot
+      free -h
+      echo '=== LATEST BACKUP ==='
+      ls -lht /srv/bot/backups 2>/dev/null | head -n 5 || echo 'No backups found'
+      echo '=== LOG ==='
+      ls -lh '$LOG' 2>/dev/null || echo 'Log file missing'
+      printf 'Error lines: '; grep -c '\[ERROR\]' '$LOG' 2>/dev/null || true
+      echo '=== ARCTIC SHIFT ==='
+      /usr/bin/node --input-type=module -e '
+        const url = \"https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=memes&limit=1&fields=id,title\";
+        try {
+          const res = await fetch(url, {
+            headers: { \"User-Agent\": \"woofies-health/1.0\", Accept: \"application/json\" },
+            redirect: \"manual\",
+            signal: AbortSignal.timeout(8000),
+          });
+          const loc = res.headers.get(\"location\");
+          await res.body?.cancel().catch(() => {});
+          console.log(\"status=\" + res.status + (loc ? \" location=\" + loc : \"\"));
+        } catch (err) {
+          console.log(\"error=\" + (err && err.message ? err.message : String(err)));
+        }
+      '
+    "
+    ;;
+  deploy)
+    cd "$REPO"
+    git push origin main && git push server main
+    ;;
+  help|-h|--help)
+    usage
+    ;;
+  *)
+    echo "Unknown command: $cmd" >&2
+    usage >&2
+    exit 1
+    ;;
+esac
