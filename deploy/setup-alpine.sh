@@ -90,6 +90,12 @@ else
   echo "Warning: $SCRIPT_DIR/woofies.initd not found; install it manually." >&2
 fi
 
+if [ -f "$SCRIPT_DIR/woofies-rotate-log.sh" ]; then
+  cp "$SCRIPT_DIR/woofies-rotate-log.sh" /etc/periodic/daily/woofies-log
+  chown root:root /etc/periodic/daily/woofies-log
+  chmod 755 /etc/periodic/daily/woofies-log
+fi
+
 TMP_SUDOERS="$(mktemp /tmp/woofies-sudoers.XXXXXX)"
 trap 'rm -f "$TMP_SUDOERS"' EXIT
 cat > "$TMP_SUDOERS" <<EOF
