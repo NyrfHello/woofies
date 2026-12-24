@@ -79,14 +79,19 @@ Every `git push server main` backs up live data (once `deploy/` is checked out),
 
 ## 5. Day-to-day commands & 24/7 checklist
 
-- **Service & logs:**
+- **Helper CLI (from your PC):** symlink `deploy/woofies` into `~/.local/bin/woofies`:
+  ```sh
+  ln -sf "$HOME/Projects/woofies/deploy/woofies" "$HOME/.local/bin/woofies"
+  ```
+  Then run `woofies status`, `woofies logs`, `woofies errors`, `woofies restart`, `woofies health`, `woofies backup`, or `woofies deploy`. (Set `WOOFIES_HOST=<user>@100.70.227.99` if not connecting as `root`.)
+- **Service & logs (on server):**
   ```sh
   sudo rc-service woofies status
   sudo rc-service woofies restart
   sudo tail -n 50 -f /var/log/woofies.log
   ```
 - **After editing `/srv/bot/.env`:** run `sudo rc-service woofies restart`.
-- **Log rotation:** `/var/log/woofies.log` grows over time; install `logrotate` (or truncate periodically via cron) if needed.
+- **Log rotation:** `setup-alpine.sh` installs `deploy/woofies-rotate-log.sh` into `/etc/periodic/daily/woofies-log` (rotates `/var/log/woofies.log` when ≥ 10 MB, keeping 3 copies).
 - **BIOS/UEFI:** enable **Restore on AC Power Loss** (since the battery is removed).
 - **Daily backup cron** (`sudo crontab -e`):
   ```cron
