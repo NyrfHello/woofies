@@ -115,7 +115,7 @@ export class CreatorMemoryStore {
     this.db.exec(`
       PRAGMA auto_vacuum = INCREMENTAL;
       PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
+      PRAGMA synchronous = FULL;
       PRAGMA busy_timeout = 5000;
     `);
 
