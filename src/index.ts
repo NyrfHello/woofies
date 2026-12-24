@@ -12,13 +12,21 @@ import { logger } from './utils/logger.js';
 async function main(): Promise<void> {
   const client = createClient();
 
-  // Shut down cleanly when the process is stopped (Ctrl+C, hosting restart).
-  process.on('SIGINT', () => {
+  // Shut down cleanly when the process is stopped (Ctrl+C, Docker stop).
+  let shuttingDown = false;
+  const shutdown = (): void => {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
     stopCreatorCheckins();
     closeCreatorMemory();
     client.destroy();
     process.exit(0);
-  });
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 
   await client.login(config.token);
 }
