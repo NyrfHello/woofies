@@ -14,19 +14,20 @@ async function main(): Promise<void> {
 
   // Shut down cleanly when the process is stopped (Ctrl+C, Docker stop).
   let shuttingDown = false;
-  const shutdown = (): void => {
+  const shutdown = (signal: NodeJS.Signals): void => {
     if (shuttingDown) {
       return;
     }
     shuttingDown = true;
+    logger.info(`Received ${signal}; shutting down`);
     stopCreatorCheckins();
     closeCreatorMemory();
     client.destroy();
     process.exit(0);
   };
 
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 
   await client.login(config.token);
 }
