@@ -9,6 +9,10 @@ function timestamp(): string {
 }
 
 export const logger = {
+  info(message: string): void {
+    console.log(`[${timestamp()}] [INFO] ${message}`);
+  },
+
   error(message: string, error?: unknown): void {
     const line = `[${timestamp()}] [ERROR] ${message}`;
 
