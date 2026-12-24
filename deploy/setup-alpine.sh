@@ -1,0 +1,110 @@
+#!/bin/sh
+set -eu
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "Run as root: sudo sh deploy/setup-alpine.sh <user1> [user2 ...]" >&2
+  exit 1
+fi
+
+if [ "$#" -lt 1 ]; then
+  echo "Usage: sudo sh deploy/setup-alpine.sh <user1> [user2 ...]" >&2
+  exit 1
+fi
+
+for user in "$@"; do
+  if ! id "$user" >/dev/null 2>&1; then
+    echo "Error: Linux user '$user' does not exist." >&2
+    exit 1
+  fi
+done
+
+apk add --no-cache git nodejs npm sudo
+
+NODE_BIN="$(command -v node)"
+RC_SERVICE="/sbin/rc-service"
+if [ ! -x "$RC_SERVICE" ]; then
+  echo "Error: $RC_SERVICE not found." >&2
+  exit 1
+fi
+
+"$NODE_BIN" -e '
+const [maj, min] = process.versions.node.split(".").map(Number);
+if (maj < 22 || (maj === 22 && min < 13)) {
+  console.error(`Error: Node >= 22.13.0 is required for node:sqlite (found ${process.version}).`);
+  console.error("Upgrade Alpine or install a Node >= 22.13.0 package (e.g. nodejs-current) before continuing.");
+  process.exit(1);
+}
+'
+
+grep -q '^botops:' /etc/group || addgroup -S botops
+id woofies >/dev/null 2>&1 || adduser -S -D -H -s /sbin/nologin -G botops woofies
+addgroup woofies botops 2>/dev/null || true
+
+for user in "$@"; do
+  addgroup "$user" botops 2>/dev/null || true
+done
+
+mkdir -p /srv/bot/bare.git /srv/bot/repo /srv/bot/data /srv/bot/backups
+
+chown root:botops /srv/bot /srv/bot/bare.git /srv/bot/repo /srv/bot/backups
+chmod 750 /srv/bot
+chmod 2775 /srv/bot/bare.git /srv/bot/repo
+chmod 2770 /srv/bot/backups
+
+chown woofies:botops /srv/bot/data
+chmod 2770 /srv/bot/data
+
+if [ ! -f /srv/bot/bare.git/HEAD ]; then
+  git init --bare --shared=group /srv/bot/bare.git
+fi
+git config --file /srv/bot/bare.git/config core.sharedRepository group
+git -C /srv/bot/bare.git symbolic-ref HEAD refs/heads/main
+chown -R root:botops /srv/bot/bare.git
+find /srv/bot/bare.git -type d -exec chmod 2775 {} +
+
+for dir in /srv/bot/bare.git /srv/bot/repo; do
+  if ! git config --system --get-all safe.directory 2>/dev/null | grep -Fxq "$dir"; then
+    git config --system --add safe.directory "$dir"
+  fi
+done
+
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
+if [ -f "$SCRIPT_DIR/post-receive" ]; then
+  cp "$SCRIPT_DIR/post-receive" /srv/bot/bare.git/hooks/post-receive
+  chown root:botops /srv/bot/bare.git/hooks/post-receive
+  chmod 750 /srv/bot/bare.git/hooks/post-receive
+else
+  echo "Warning: $SCRIPT_DIR/post-receive not found; install it manually." >&2
+fi
+
+if [ -f "$SCRIPT_DIR/woofies.initd" ]; then
+  sed "s|^command=.*|command=\"$NODE_BIN\"|" "$SCRIPT_DIR/woofies.initd" > /etc/init.d/woofies
+  chown root:root /etc/init.d/woofies
+  chmod 755 /etc/init.d/woofies
+  if command -v rc-update >/dev/null 2>&1; then
+    rc-update add woofies default
+  fi
+else
+  echo "Warning: $SCRIPT_DIR/woofies.initd not found; install it manually." >&2
+fi
+
+TMP_SUDOERS="$(mktemp /tmp/woofies-sudoers.XXXXXX)"
+trap 'rm -f "$TMP_SUDOERS"' EXIT
+cat > "$TMP_SUDOERS" <<EOF
+%botops ALL=(root) NOPASSWD: $RC_SERVICE woofies restart, $RC_SERVICE woofies start, $RC_SERVICE woofies stop, $RC_SERVICE woofies status
+%botops ALL=(woofies) NOPASSWD: $NODE_BIN /srv/bot/repo/deploy/backup-sqlite.cjs
+EOF
+chown root:root "$TMP_SUDOERS"
+chmod 440 "$TMP_SUDOERS"
+visudo -cf "$TMP_SUDOERS"
+mkdir -p /etc/sudoers.d
+mv "$TMP_SUDOERS" /etc/sudoers.d/woofies
+trap - EXIT
+
+echo "Setup complete for: $* (Node $("$NODE_BIN" -v))"
+if [ "$#" -eq 1 ]; then
+  echo "Note: only 1 user was added. Re-run later with a second user if you separate Linux accounts."
+fi
+echo "Log out and back in so the botops group membership takes effect."
