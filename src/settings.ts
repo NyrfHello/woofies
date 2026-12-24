@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { logger } from './utils/logger.js';
+import { writeFileAtomic } from './utils/atomicWrite.js';
 
 /**
  * Bot settings that can be changed from Discord with slash commands.
@@ -109,12 +110,7 @@ export function resetSettings(): void {
 /** Writes the current settings to data/settings.json. */
 export function saveSettings(): void {
   try {
-    fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
-    fs.writeFileSync(
-      SETTINGS_FILE,
-      JSON.stringify(settings, null, 2) + '\n',
-      'utf8'
-    );
+    writeFileAtomic(SETTINGS_FILE, JSON.stringify(settings, null, 2) + '\n');
   } catch (error) {
     logger.error('Could not save settings', error);
     throw new Error('Could not save settings');
