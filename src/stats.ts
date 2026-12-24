@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { logger } from './utils/logger.js';
+import { writeFileAtomic } from './utils/atomicWrite.js';
 
 export interface ErrorEntry {
   /** Generic message text; never includes names, links, or IDs. */
@@ -126,12 +127,7 @@ export const stats: Stats = readStats();
 /** Writes stats to data/stats.json. A failed save never breaks a command. */
 export function saveStats(): void {
   try {
-    fs.mkdirSync(path.dirname(STATS_FILE), { recursive: true });
-    fs.writeFileSync(
-      STATS_FILE,
-      JSON.stringify(stats, null, 2) + '\n',
-      'utf8'
-    );
+    writeFileAtomic(STATS_FILE, JSON.stringify(stats, null, 2) + '\n');
   } catch (error) {
     logger.error('Could not save stats', error);
   }
