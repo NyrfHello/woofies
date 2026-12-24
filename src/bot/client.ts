@@ -59,6 +59,7 @@ export function createClient(): Client {
       await registerCommands(readyClient);
       startScheduler(readyClient);
       startCreatorCheckins(readyClient);
+      logger.info('Bot is online');
     } catch (error) {
       logger.error('Startup failed', error);
     }
