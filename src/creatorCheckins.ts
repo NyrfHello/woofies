@@ -13,6 +13,7 @@ import {
   buildCreatorCheckinMemoryNote,
   saveCreatorAssistantMessage,
 } from './ai/creatorChat.js';
+import { buildMoodPrompt, getCurrentMood } from './ai/mood.js';
 import { splitReply } from './ai/response.js';
 
 const STATE_FILE = path.join(process.cwd(), 'data', 'creator-checkins.json');
@@ -238,6 +239,14 @@ export function isGoodnightText(text: string): boolean {
   return GOODNIGHT_PATTERNS.some((pattern) => pattern.test(text));
 }
 
+/** Hours elapsed since the last recorded creator DM (0 if none recorded yet). */
+export function getCreatorSilentHours(now = Date.now()): number {
+  if (state.lastCreatorMessageAt <= 0 || now <= state.lastCreatorMessageAt) {
+    return 0;
+  }
+  return (now - state.lastCreatorMessageAt) / HOUR_MS;
+}
+
 /**
  * Records a creator DM message: replies cancel follow-ups and reschedule
  * the next check-in, while good-night messages pause everything until the
@@ -324,7 +333,12 @@ async function sendProactive(
 
   try {
     const memoryNote = buildCreatorCheckinMemoryNote() || undefined;
-    const raw = await generateCreatorCheckin({ kind, memoryNote });
+    const mood = getCurrentMood({ silentHours: getCreatorSilentHours() });
+    const raw = await generateCreatorCheckin({
+      kind,
+      memoryNote,
+      moodNote: buildMoodPrompt(mood),
+    });
 
     if (
       !isEnabledAndConfigured() ||
