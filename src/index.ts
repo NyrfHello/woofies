@@ -1,6 +1,8 @@
 import { createClient } from './bot/client.js';
 import { config } from './config.js';
 import { closeCreatorMemory } from './ai/creatorChat.js';
+import { stopPendingSleepReplies } from './ai/sleepQueue.js';
+import { stopPresenceStatusSync } from './bot/presence.js';
 import { stopCreatorCheckins } from './creatorCheckins.js';
 import { logger } from './utils/logger.js';
 
@@ -20,6 +22,8 @@ async function main(): Promise<void> {
     }
     shuttingDown = true;
     logger.info(`Received ${signal}; shutting down`);
+    stopPresenceStatusSync();
+    stopPendingSleepReplies();
     stopCreatorCheckins();
     closeCreatorMemory();
     client.destroy();
