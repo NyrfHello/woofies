@@ -90,6 +90,55 @@ function getStore(): CreatorMemoryStore | null {
   }
 }
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+function formatElapsedId(elapsedMs: number): string {
+  if (elapsedMs < MINUTE_MS) {
+    return 'baru saja';
+  }
+  if (elapsedMs < HOUR_MS) {
+    return `${Math.floor(elapsedMs / MINUTE_MS)} menit lalu`;
+  }
+  if (elapsedMs < DAY_MS) {
+    const hours = Math.floor(elapsedMs / HOUR_MS);
+    const minutes = Math.floor((elapsedMs % HOUR_MS) / MINUTE_MS);
+    return minutes > 0 ? `${hours} jam ${minutes} menit lalu` : `${hours} jam lalu`;
+  }
+  return `${Math.floor(elapsedMs / DAY_MS)} hari lalu`;
+}
+
+/** Builds a compact WIB timestamp + elapsed-time context line for creator DMs. */
+export function buildCreatorTimeNote(
+  lastCreatorMessageAt = 0,
+  now = Date.now()
+): string {
+  const parts = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    weekday: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date(now));
+
+  const weekday = parts.find((part) => part.type === 'weekday')?.value ?? '';
+  const rawHour = parts.find((part) => part.type === 'hour')?.value ?? '00';
+  const hour = String(Number(rawHour) % 24).padStart(2, '0');
+  const minute = parts.find((part) => part.type === 'minute')?.value ?? '00';
+  const timeLabel = `${weekday} ${hour}:${minute} WIB`.trim();
+
+  if (
+    Number.isFinite(lastCreatorMessageAt) &&
+    lastCreatorMessageAt > 0 &&
+    now >= lastCreatorMessageAt
+  ) {
+    return `[Waktu: ${timeLabel} | Chat terakhir: ${formatElapsedId(now - lastCreatorMessageAt)}]`;
+  }
+
+  return `[Waktu: ${timeLabel}]`;
+}
+
 /** Builds the compact long-term memory block added to the system prompt. */
 function buildMemoryNote(summary: string, hits: MemoryMessage[]): string {
   const sections: string[] = [
