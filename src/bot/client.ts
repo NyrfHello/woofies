@@ -1,7 +1,6 @@
 import { Client, Events, GatewayIntentBits, Partials, Routes } from 'discord.js';
 import { Agent } from 'undici';
-import { settings } from '../settings.js';
-import { applyBotStatus } from './presence.js';
+import { startPresenceStatusSync } from './presence.js';
 import { registerCommands } from './registerCommands.js';
 import { handleInteractionCreate } from './events/interactionCreate.js';
 import { startScheduler } from '../scheduler.js';
@@ -10,6 +9,7 @@ import { logger } from '../utils/logger.js';
 import {
   handleCreatorDmTyping,
   handleMessageCreate,
+  initCreatorSleepDelivery,
 } from './events/messageCreate.js';
 
 /**
@@ -48,9 +48,9 @@ export function createClient(): Client {
     warmUp();
     setInterval(warmUp, 30_000).unref();
 
-    // Show a custom status under the bot's name, like a user's custom status.
+    // Keep the custom status text from settings while auto-updating the status dot.
     try {
-      applyBotStatus(readyClient, settings.statusText);
+      startPresenceStatusSync(readyClient);
     } catch (error) {
       logger.error('Could not set bot status', error);
     }
@@ -59,6 +59,7 @@ export function createClient(): Client {
       await registerCommands(readyClient);
       startScheduler(readyClient);
       startCreatorCheckins(readyClient);
+      initCreatorSleepDelivery(readyClient);
       logger.info('Bot is online');
     } catch (error) {
       logger.error('Startup failed', error);
