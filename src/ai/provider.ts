@@ -256,11 +256,13 @@ export function isAiConfigured(): boolean {
 export interface GenerateReplyOptions {
   creatorDm?: boolean;
   memoryNote?: string;
+  moodNote?: string;
 }
 
 export interface CreatorCheckinRequest {
   kind: 'checkin' | 'followup';
   memoryNote?: string;
+  moodNote?: string;
 }
 
 const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Mode (Prioritas tertinggi untuk DM ini):
@@ -409,9 +411,11 @@ export async function generateReply(
   const partnerNickGuard = options.creatorDm
     ? buildPartnerNickGuard(messages)
     : null;
-  const notes = [options.memoryNote, partnerNickGuard].filter(
-    (note): note is string => Boolean(note)
-  );
+  const notes = [
+    options.memoryNote,
+    options.creatorDm ? options.moodNote : null,
+    partnerNickGuard,
+  ].filter((note): note is string => Boolean(note));
   const systemPrompt =
     notes.length > 0 ? `${basePrompt}\n\n${notes.join('\n\n')}` : basePrompt;
 
@@ -433,10 +437,9 @@ export async function generateCreatorCheckin(
   const sections = [
     `${SYSTEM_PROMPT}\n\n${CREATOR_DM_PROMPT}`,
     rules,
-  ];
-  if (request.memoryNote) {
-    sections.push(request.memoryNote);
-  }
+    request.memoryNote,
+    request.moodNote,
+  ].filter((section): section is string => Boolean(section));
 
   const trigger =
     request.kind === 'followup'
