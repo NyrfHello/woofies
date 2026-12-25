@@ -262,6 +262,7 @@ export interface GenerateReplyOptions {
   creatorDm?: boolean;
   memoryNote?: string;
   moodNote?: string;
+  scheduleNote?: string;
 }
 
 export interface CreatorCheckinRequest {
@@ -419,6 +420,7 @@ export async function generateReply(
   const notes = [
     options.memoryNote,
     options.creatorDm ? options.moodNote : null,
+    options.creatorDm ? options.scheduleNote : null,
     partnerNickGuard,
   ].filter((note): note is string => Boolean(note));
   const systemPrompt =

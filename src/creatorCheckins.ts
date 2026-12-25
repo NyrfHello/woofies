@@ -14,14 +14,19 @@ import {
   buildCreatorTimeNote,
   saveCreatorAssistantMessage,
 } from './ai/creatorChat.js';
-import { buildMoodPrompt, getCurrentMood, getWibHour } from './ai/mood.js';
+import { buildMoodPrompt, getCurrentMood } from './ai/mood.js';
+import {
+  getAfternoonBusyEndAt,
+  getCurrentSchedule,
+  HOUR_MS,
+  isWithinSleepHours,
+  nextSleepEndAt,
+} from './ai/schedule.js';
 import { splitReply } from './ai/response.js';
 
 const STATE_FILE = path.join(process.cwd(), 'data', 'creator-checkins.json');
-const HOUR_MS = 60 * 60_000;
-const WIB_OFFSET_MS = 7 * HOUR_MS;
-const QUIET_START_WIB_HOUR = 23;
-const QUIET_END_WIB_HOUR = 6;
+const AFTERNOON_RELEASE_WINDOW_MS = 40 * 60_000;
+const BUSY_DELAY_MULTIPLIER = 2;
 const MAX_STALE_PENDING_MS = 24 * HOUR_MS;
 const PROACTIVE_MESSAGE_MAX_CHARS = 400;
 
@@ -70,6 +75,7 @@ interface CreatorCheckinState {
   quietUntilReply: boolean;
   quietReason?: QuietReason;
   lastCreatorMessageAt: number;
+  busyReleaseAt?: number;
 }
 
 function defaultState(): CreatorCheckinState {
@@ -113,6 +119,7 @@ function readState(): CreatorCheckinState {
       quietUntilReply: data.quietUntilReply === true,
       quietReason,
       lastCreatorMessageAt: timestampValue(data.lastCreatorMessageAt),
+      busyReleaseAt: timestampValue(data.busyReleaseAt) || undefined,
     };
   } catch {
     logger.error('Could not read creator check-in state; starting fresh');
@@ -149,49 +156,73 @@ function randomDelayAt(now: number, minHours: number, maxHours: number): number 
   return now + minMs + Math.floor(Math.random() * (span + 1));
 }
 
-/** True when the given time falls inside quiet hours (23:00–06:00 WIB). */
+/** True when the given time falls inside quiet/sleep hours (23:00–06:00 WIB). */
 export function isWithinQuietHours(now = Date.now()): boolean {
-  const hour = getWibHour(new Date(now));
-  return hour >= QUIET_START_WIB_HOUR || hour < QUIET_END_WIB_HOUR;
-}
-
-/** Returns the next 06:00 WIB timestamp after a moment inside quiet hours. */
-function nextQuietHoursEndAt(now = Date.now()): number {
-  const wib = new Date(now + WIB_OFFSET_MS);
-  const year = wib.getUTCFullYear();
-  const month = wib.getUTCMonth();
-  const date = wib.getUTCDate();
-  const dayOffset = wib.getUTCHours() >= QUIET_START_WIB_HOUR ? 1 : 0;
-  return (
-    Date.UTC(year, month, date + dayOffset, QUIET_END_WIB_HOUR, 0, 0) -
-    WIB_OFFSET_MS
-  );
+  return isWithinSleepHours(now);
 }
 
 function clampOutOfQuietHours(timestamp: number): number {
   return isWithinQuietHours(timestamp)
-    ? nextQuietHoursEndAt(timestamp)
+    ? nextSleepEndAt(timestamp)
     : timestamp;
 }
 
-function randomNextCheckinAt(now = Date.now()): number {
-  return clampOutOfQuietHours(
-    randomDelayAt(
-      now,
-      config.creatorCheckins.minHours,
-      config.creatorCheckins.maxHours
-    )
+interface ScheduledTarget {
+  at: number;
+  busyReleaseAt?: number;
+}
+
+function rollScheduledTarget(
+  now: number,
+  minHours: number,
+  maxHours: number
+): ScheduledTarget {
+  const isBusy = getCurrentSchedule(now) === 'busy';
+  const multiplier = isBusy ? BUSY_DELAY_MULTIPLIER : 1;
+  const at = clampOutOfQuietHours(
+    randomDelayAt(now, minHours * multiplier, maxHours * multiplier)
+  );
+  if (!isBusy) {
+    return { at };
+  }
+  const releaseAt = getAfternoonBusyEndAt(now);
+  return at > releaseAt ? { at, busyReleaseAt: releaseAt } : { at };
+}
+
+function rollNextCheckin(now = Date.now()): ScheduledTarget {
+  return rollScheduledTarget(
+    now,
+    config.creatorCheckins.minHours,
+    config.creatorCheckins.maxHours
   );
 }
 
-function randomFollowUpAt(now = Date.now()): number {
-  return clampOutOfQuietHours(
-    randomDelayAt(
-      now,
-      config.creatorCheckins.followUpMinHours,
-      config.creatorCheckins.followUpMaxHours
-    )
+function rollFollowUp(now = Date.now()): ScheduledTarget {
+  return rollScheduledTarget(
+    now,
+    config.creatorCheckins.followUpMinHours,
+    config.creatorCheckins.followUpMaxHours
   );
+}
+
+function assignNextCheckin(target: ScheduledTarget): void {
+  state.nextCheckinAt = target.at;
+  state.busyReleaseAt = target.busyReleaseAt;
+}
+
+function assignFollowUp(target: ScheduledTarget): void {
+  state.followUpAt = target.at;
+  state.busyReleaseAt = target.busyReleaseAt;
+}
+
+function randomAfternoonReleaseAt(releaseAt: number, now: number): number {
+  const windowEnd = releaseAt + AFTERNOON_RELEASE_WINDOW_MS;
+  if (now >= windowEnd) {
+    return now;
+  }
+  const start = Math.max(now, releaseAt);
+  const span = Math.max(0, windowEnd - start);
+  return start + Math.floor(Math.random() * (span + 1));
 }
 
 function clearTimer(): void {
@@ -227,16 +258,24 @@ function refreshSchedule(): void {
 
   if (state.awaitingReply) {
     if (state.followUpAt > 0) {
-      scheduleAt(state.followUpAt);
+      const wakeAt =
+        state.busyReleaseAt && state.busyReleaseAt < state.followUpAt
+          ? state.busyReleaseAt
+          : state.followUpAt;
+      scheduleAt(wakeAt);
     }
     return;
   }
 
   if (state.nextCheckinAt <= 0) {
-    state.nextCheckinAt = randomNextCheckinAt();
+    assignNextCheckin(rollNextCheckin());
     saveState();
   }
-  scheduleAt(state.nextCheckinAt);
+  const wakeAt =
+    state.busyReleaseAt && state.busyReleaseAt < state.nextCheckinAt
+      ? state.busyReleaseAt
+      : state.nextCheckinAt;
+  scheduleAt(wakeAt);
 }
 
 /** Starts the creator DM check-in scheduler after the client is ready. */
@@ -266,7 +305,7 @@ export function startCreatorCheckins(botClient: Client): void {
     !state.quietUntilReply &&
     (state.nextCheckinAt <= 0 || state.nextCheckinAt <= now)
   ) {
-    state.nextCheckinAt = randomNextCheckinAt(now);
+    assignNextCheckin(rollNextCheckin(now));
     saveState();
   }
 
@@ -281,7 +320,7 @@ export function refreshCreatorCheckins(): void {
     !state.quietUntilReply &&
     state.nextCheckinAt <= Date.now()
   ) {
-    state.nextCheckinAt = randomNextCheckinAt();
+    assignNextCheckin(rollNextCheckin());
     saveState();
   }
   refreshSchedule();
@@ -337,6 +376,7 @@ export function noteCreatorMessage(text: string): void {
     state.pendingCheckinAt = 0;
     state.followUpAt = 0;
     state.nextCheckinAt = 0;
+    state.busyReleaseAt = undefined;
     saveState();
     refreshSchedule();
     return;
@@ -347,9 +387,12 @@ export function noteCreatorMessage(text: string): void {
   state.awaitingReply = false;
   state.pendingCheckinAt = 0;
   state.followUpAt = 0;
-  state.nextCheckinAt = isEnabledAndConfigured()
-    ? randomNextCheckinAt(now)
-    : 0;
+  if (isEnabledAndConfigured()) {
+    assignNextCheckin(rollNextCheckin(now));
+  } else {
+    state.nextCheckinAt = 0;
+    state.busyReleaseAt = undefined;
+  }
   saveState();
   refreshSchedule();
 }
@@ -384,7 +427,7 @@ function scheduleNextAfterReply(now: number): void {
   state.followUpAt = 0;
   state.quietUntilReply = false;
   state.quietReason = undefined;
-  state.nextCheckinAt = randomNextCheckinAt(now);
+  assignNextCheckin(rollNextCheckin(now));
   saveState();
 }
 
@@ -394,10 +437,53 @@ function resetAfterFailedCycle(): void {
   state.followUpAt = 0;
   if (state.quietUntilReply) {
     state.nextCheckinAt = 0;
+    state.busyReleaseAt = undefined;
   } else {
-    state.nextCheckinAt = randomNextCheckinAt();
+    assignNextCheckin(rollNextCheckin());
   }
   saveState();
+}
+
+function applyBusyRelease(now: number): boolean {
+  const releaseAt = state.busyReleaseAt;
+  if (!releaseAt || now < releaseAt) {
+    return false;
+  }
+
+  state.busyReleaseAt = undefined;
+  if (isWithinQuietHours(now)) {
+    saveState();
+    return false;
+  }
+
+  const isFollowUp = state.awaitingReply;
+  const activeTarget = isFollowUp ? state.followUpAt : state.nextCheckinAt;
+  const baseAt = isFollowUp ? state.pendingCheckinAt : state.lastCreatorMessageAt;
+  const minGapMs =
+    (isFollowUp
+      ? config.creatorCheckins.followUpMinHours
+      : config.creatorCheckins.minHours) * HOUR_MS;
+  const elapsedMs = baseAt > 0 ? now - baseAt : Infinity;
+
+  let nextTarget: number;
+  if (elapsedMs >= minGapMs) {
+    const candidate = randomAfternoonReleaseAt(releaseAt, now);
+    nextTarget = clampOutOfQuietHours(Math.min(activeTarget, candidate));
+  } else {
+    const halved =
+      baseAt > 0 && activeTarget > baseAt
+        ? baseAt + Math.round((activeTarget - baseAt) / BUSY_DELAY_MULTIPLIER)
+        : activeTarget;
+    nextTarget = Math.max(now, clampOutOfQuietHours(halved));
+  }
+
+  if (isFollowUp) {
+    state.followUpAt = nextTarget;
+  } else {
+    state.nextCheckinAt = nextTarget;
+  }
+  saveState();
+  return true;
 }
 
 async function sendProactive(
@@ -428,7 +514,8 @@ async function sendProactive(
       return;
     }
     if (isWithinQuietHours()) {
-      const deferredAt = nextQuietHoursEndAt();
+      const deferredAt = nextSleepEndAt();
+      state.busyReleaseAt = undefined;
       if (kind === 'followup') {
         state.followUpAt = deferredAt;
       } else {
@@ -462,9 +549,15 @@ async function sendProactive(
     const sentAt = Date.now();
     state.awaitingReply = true;
     state.pendingCheckinAt = sentAt;
-    state.followUpAt = kind === 'checkin' ? randomFollowUpAt(sentAt) : 0;
+    if (kind === 'checkin') {
+      assignFollowUp(rollFollowUp(sentAt));
+    } else {
+      state.followUpAt = 0;
+      state.busyReleaseAt = undefined;
+    }
     state.nextCheckinAt = 0;
     state.quietUntilReply = false;
+    state.quietReason = undefined;
     saveState();
     saveCreatorAssistantMessage(text);
   } catch {
@@ -485,13 +578,23 @@ async function processDue(): Promise<void> {
   }
 
   const now = Date.now();
+  if (applyBusyRelease(now)) {
+    const activeTarget = state.awaitingReply
+      ? state.followUpAt
+      : state.nextCheckinAt;
+    if (activeTarget > now) {
+      refreshSchedule();
+      return;
+    }
+  }
+
   if (state.awaitingReply) {
     if (state.followUpAt <= 0) {
       // Already sent the follow-up; wait for the creator's reply.
       return;
     }
     if (state.followUpAt > now) {
-      scheduleAt(state.followUpAt);
+      refreshSchedule();
       return;
     }
     if (
@@ -499,11 +602,13 @@ async function processDue(): Promise<void> {
       now - state.pendingCheckinAt > MAX_STALE_PENDING_MS
     ) {
       state.followUpAt = 0;
+      state.busyReleaseAt = undefined;
       saveState();
       return;
     }
     if (isWithinQuietHours(now)) {
-      state.followUpAt = nextQuietHoursEndAt(now);
+      state.followUpAt = nextSleepEndAt(now);
+      state.busyReleaseAt = undefined;
       saveState();
       refreshSchedule();
       return;
@@ -524,17 +629,18 @@ async function processDue(): Promise<void> {
   }
 
   if (state.nextCheckinAt <= 0) {
-    state.nextCheckinAt = randomNextCheckinAt(now);
+    assignNextCheckin(rollNextCheckin(now));
     saveState();
     refreshSchedule();
     return;
   }
   if (state.nextCheckinAt > now) {
-    scheduleAt(state.nextCheckinAt);
+    refreshSchedule();
     return;
   }
   if (isWithinQuietHours(now)) {
-    state.nextCheckinAt = nextQuietHoursEndAt(now);
+    state.nextCheckinAt = nextSleepEndAt(now);
+    state.busyReleaseAt = undefined;
     saveState();
     refreshSchedule();
     return;

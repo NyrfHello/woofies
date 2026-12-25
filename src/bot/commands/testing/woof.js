@@ -18,6 +18,11 @@ import {
 } from '../../../ai/creatorChat.js';
 import { buildMoodPrompt, getCurrentMood } from '../../../ai/mood.js';
 import {
+  buildSchedulePrompt,
+  getCurrentSchedule,
+  isUrgentOrSeriousText,
+} from '../../../ai/schedule.js';
+import {
   getCreatorSilentHours,
   getLastCreatorMessageAt,
   noteCreatorMessage,
@@ -99,6 +104,10 @@ export const woofCommand = {
               getCurrentMood({ lastUserMessage: safeText, silentHours })
             )
           : undefined;
+        const scheduleNote =
+          creatorDm && !isUrgentOrSeriousText(safeText)
+            ? buildSchedulePrompt(getCurrentSchedule())
+            : undefined;
         const timeNote = creatorDm
           ? buildCreatorTimeNote(lastCreatorMessageAt)
           : undefined;
@@ -112,12 +121,13 @@ export const woofCommand = {
             creatorDm: true,
             memoryNote,
             moodNote,
+            scheduleNote,
           });
         } else {
           response = await generateReply([
             ...getConversationHistory(conversationKey),
             { role: 'user', content: safeText },
-          ], { creatorDm, memoryNote, moodNote });
+          ], { creatorDm, memoryNote, moodNote, scheduleNote });
         }
         const bubbles = splitReply(response, config.ai.maxReplyChars);
         if (!bubbles.length) {

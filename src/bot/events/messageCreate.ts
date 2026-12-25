@@ -21,6 +21,12 @@ import {
 } from '../../ai/creatorChat.js';
 import { buildMoodPrompt, getCurrentMood } from '../../ai/mood.js';
 import {
+  buildSchedulePrompt,
+  getCurrentSchedule,
+  getScheduleDelayMs,
+  isUrgentOrSeriousText,
+} from '../../ai/schedule.js';
+import {
   getCreatorSilentHours,
   getLastCreatorMessageAt,
   noteCreatorMessage,
@@ -58,6 +64,7 @@ let creatorFlushTimer: ReturnType<typeof setTimeout> | null = null;
 let creatorFlushing = false;
 let creatorLastMessageAt = 0;
 let creatorLastTypingAt = 0;
+let creatorScheduleReadyAt = 0;
 let creatorMessageVersion = 0;
 
 interface SendableChannel {
@@ -157,6 +164,11 @@ function creatorQuietRemainingMs(): number {
   );
 }
 
+function creatorScheduleRemainingMs(): number {
+  if (creatorScheduleReadyAt <= 0) return 0;
+  return Math.max(0, creatorScheduleReadyAt - Date.now());
+}
+
 async function waitUntilCreatorQuiet(): Promise<void> {
   while (creatorQuietRemainingMs() > 0) {
     await wait(Math.min(creatorQuietRemainingMs() + 25, 250));
@@ -184,9 +196,14 @@ function scheduleCreatorFlush(): void {
   }
   if (creatorBurst.length === 0 || creatorFlushing) return;
 
-  const delay = Math.max(creatorQuietRemainingMs(), 0) + 25;
+  const delay =
+    Math.max(creatorQuietRemainingMs(), creatorScheduleRemainingMs(), 0) + 25;
   creatorFlushTimer = setTimeout(() => {
     creatorFlushTimer = null;
+    if (creatorScheduleRemainingMs() > 0) {
+      scheduleCreatorFlush();
+      return;
+    }
     void flushCreatorBurst();
   }, delay);
   creatorFlushTimer.unref?.();
@@ -199,11 +216,21 @@ function queueCreatorDmMessage(
   silentHours: number,
   lastCreatorMessageAt: number
 ): void {
+  const now = Date.now();
+  const isFirstInQueue = creatorBurst.length === 0 && creatorScheduleReadyAt === 0;
   creatorBurst.push({ message, text, botId, silentHours, lastCreatorMessageAt });
-  creatorLastMessageAt = Date.now();
+  creatorLastMessageAt = now;
   // Sending a message ends the current typing session.
   creatorLastTypingAt = 0;
   creatorMessageVersion += 1;
+
+  if (isUrgentOrSeriousText(text)) {
+    // Urgent/serious/technical messages bypass busy and sleep delays right away.
+    creatorScheduleReadyAt = now;
+  } else if (isFirstInQueue) {
+    creatorScheduleReadyAt = now + getScheduleDelayMs(getCurrentSchedule(now));
+  }
+
   if (!creatorFlushing) scheduleCreatorFlush();
 }
 
@@ -282,10 +309,14 @@ async function flushCreatorBurst(): Promise<void> {
           lastUserMessage: combinedText,
           silentHours: batch[0].silentHours,
         });
+        const scheduleNote = isUrgentOrSeriousText(combinedText)
+          ? undefined
+          : buildSchedulePrompt(getCurrentSchedule());
         const response = await generateReply(prompt, {
           creatorDm: true,
           memoryNote: combinedMemoryNote,
           moodNote: buildMoodPrompt(mood),
+          scheduleNote,
         });
         const chunks = splitReply(response, config.ai.maxReplyChars);
         if (!chunks.length) throw new Error('Empty AI response');
@@ -351,7 +382,11 @@ async function flushCreatorBurst(): Promise<void> {
   } finally {
     if (reserved) activeRequests -= 1;
     creatorFlushing = false;
-    if (creatorBurst.length > 0) scheduleCreatorFlush();
+    if (creatorBurst.length > 0) {
+      scheduleCreatorFlush();
+    } else {
+      creatorScheduleReadyAt = 0;
+    }
   }
 }
 
