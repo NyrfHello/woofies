@@ -87,7 +87,7 @@ function saveMoodState(filePath: string, state: MoodState): void {
   }
 }
 
-function getWibHour(now = new Date()): number {
+export function getWibHour(now = new Date()): number {
   const hourStr = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Jakarta',
     hour: '2-digit',
