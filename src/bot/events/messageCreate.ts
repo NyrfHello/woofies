@@ -18,7 +18,11 @@ import {
   isCreatorUser,
   saveCreatorMemoryTurn,
 } from '../../ai/creatorChat.js';
-import { noteCreatorMessage } from '../../creatorCheckins.js';
+import { buildMoodPrompt, getCurrentMood } from '../../ai/mood.js';
+import {
+  getCreatorSilentHours,
+  noteCreatorMessage,
+} from '../../creatorCheckins.js';
 import { AiError, generateReply, type ChatMessage } from '../../ai/provider.js';
 import {
   getCreatorDmTypingDelayMs,
@@ -43,6 +47,7 @@ interface QueuedCreatorMessage {
   message: Message;
   text: string;
   botId: string;
+  silentHours: number;
 }
 
 let creatorBurst: QueuedCreatorMessage[] = [];
@@ -184,8 +189,13 @@ function scheduleCreatorFlush(): void {
   creatorFlushTimer.unref?.();
 }
 
-function queueCreatorDmMessage(message: Message, text: string, botId: string): void {
-  creatorBurst.push({ message, text, botId });
+function queueCreatorDmMessage(
+  message: Message,
+  text: string,
+  botId: string,
+  silentHours: number
+): void {
+  creatorBurst.push({ message, text, botId, silentHours });
   creatorLastMessageAt = Date.now();
   // Sending a message ends the current typing session.
   creatorLastTypingAt = 0;
@@ -261,9 +271,14 @@ async function flushCreatorBurst(): Promise<void> {
 
       try {
         await channel.sendTyping();
+        const mood = getCurrentMood({
+          lastUserMessage: combinedText,
+          silentHours: batch[0].silentHours,
+        });
         const response = await generateReply(prompt, {
           creatorDm: true,
           memoryNote,
+          moodNote: buildMoodPrompt(mood),
         });
         const chunks = splitReply(response, config.ai.maxReplyChars);
         if (!chunks.length) throw new Error('Empty AI response');
@@ -359,8 +374,9 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
       : `dm:${message.author.id}`;
   const isCreatorDm = isOneToOneDm && isCreatorUser(message.author.id);
   if (isCreatorDm) {
+    const silentHours = getCreatorSilentHours();
     noteCreatorMessage(currentText);
-    queueCreatorDmMessage(message, currentText, client.user.id);
+    queueCreatorDmMessage(message, currentText, client.user.id, silentHours);
     return;
   }
   if (!reserveRequest(message.author.id, conversationKey)) return;
