@@ -69,8 +69,12 @@ export const creatorConfCommand = {
       lines.push('AI chat is not configured, so check-ins cannot run yet.');
     } else if (status.enabled) {
       if (status.quietUntilReply) {
+        const reason =
+          status.quietReason === 'focus'
+            ? 'a focus-mode message'
+            : 'a good night message';
         lines.push(
-          'Paused after a good night message; wait until you message me again.'
+          `Paused after ${reason}; wait until you message me again.`
         );
       } else if (status.awaitingReply && status.followUpAt > 0) {
         lines.push(
