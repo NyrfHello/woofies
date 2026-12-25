@@ -16,8 +16,10 @@ import {
 } from './ai/creatorChat.js';
 import { buildMoodPrompt, getCurrentMood } from './ai/mood.js';
 import {
+  buildSchedulePrompt,
   getAfternoonBusyEndAt,
   getCurrentSchedule,
+  getMasyaDayContext,
   HOUR_MS,
   isWithinSleepHours,
   nextSleepEndAt,
@@ -504,6 +506,7 @@ async function sendProactive(
       kind,
       memoryNote,
       moodNote: buildMoodPrompt(mood),
+      scheduleNote: buildSchedulePrompt(getMasyaDayContext()),
     });
 
     if (
