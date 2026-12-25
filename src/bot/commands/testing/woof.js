@@ -19,7 +19,7 @@ import {
 import { buildMoodPrompt, getCurrentMood } from '../../../ai/mood.js';
 import {
   buildSchedulePrompt,
-  getCurrentSchedule,
+  getMasyaDayContext,
   isUrgentOrSeriousText,
 } from '../../../ai/schedule.js';
 import {
@@ -106,7 +106,7 @@ export const woofCommand = {
           : undefined;
         const scheduleNote =
           creatorDm && !isUrgentOrSeriousText(safeText)
-            ? buildSchedulePrompt(getCurrentSchedule())
+            ? buildSchedulePrompt(getMasyaDayContext())
             : undefined;
         const timeNote = creatorDm
           ? buildCreatorTimeNote(lastCreatorMessageAt)
