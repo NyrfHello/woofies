@@ -121,6 +121,47 @@ export function splitReply(value: string, maxChars: number): string[] {
   return capped.flatMap((bubble) => chunkLongText(bubble, MAX_SINGLE_BUBBLE_CHARS));
 }
 
+export const ALLOWED_REACTION_EMOJIS = [
+  '🤍'
+] as const;
+
+export type ParsedReactionReply =
+  | { kind: 'reaction'; emoji: string }
+  | { kind: 'text'; text: string };
+
+const EXACT_REACT_PATTERN = /^\s*\[REACT:\s*([^\]]+?)\s*\]\s*$/i;
+const ANY_REACT_TAG_PATTERN = /\[REACT:[^\]]*\]/gi;
+
+function normalizeEmojiKey(value: string): string {
+  return value.trim().replace(/\uFE0F/g, '');
+}
+
+const CANONICAL_REACTION_MAP = new Map<string, string>(
+  ALLOWED_REACTION_EMOJIS.map((emoji) => [normalizeEmojiKey(emoji), emoji])
+);
+
+/** Parses `[REACT:<emoji>]` responses and strips stray markers from text. */
+export function parseReactionReply(value: string): ParsedReactionReply {
+  const exact = value.match(EXACT_REACT_PATTERN);
+  if (exact) {
+    const canonical = CANONICAL_REACTION_MAP.get(normalizeEmojiKey(exact[1]));
+    if (canonical) {
+      return { kind: 'reaction', emoji: canonical };
+    }
+    return { kind: 'text', text: '' };
+  }
+
+  return {
+    kind: 'text',
+    text: value.replace(ANY_REACT_TAG_PATTERN, '').trim(),
+  };
+}
+
+/** Brief natural pause (0.8–2.5s) before placing a reaction-only response. */
+export function getReactionDelayMs(): number {
+  return 800 + Math.floor(Math.random() * 1_701);
+}
+
 /** Random 2.5–7 second pause before Woofies starts typing in the creator's DM. */
 export function getCreatorDmTypingDelayMs(): number {
   return 2_500 + Math.floor(Math.random() * 4_501);
