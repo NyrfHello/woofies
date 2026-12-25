@@ -15,7 +15,11 @@ import {
   isCreatorUser,
   saveCreatorMemoryTurn,
 } from '../../../ai/creatorChat.js';
-import { noteCreatorMessage } from '../../../creatorCheckins.js';
+import { buildMoodPrompt, getCurrentMood } from '../../../ai/mood.js';
+import {
+  getCreatorSilentHours,
+  noteCreatorMessage,
+} from '../../../creatorCheckins.js';
 import { generateReply, isAiConfigured } from '../../../ai/provider.js';
 import {
   getCreatorDmTypingDelayMs,
@@ -74,6 +78,7 @@ export const woofCommand = {
       const creatorDm =
         interaction.channel?.type === ChannelType.DM &&
         isCreatorUser(interaction.user.id);
+      const silentHours = creatorDm ? getCreatorSilentHours() : 0;
       if (creatorDm) {
         noteCreatorMessage(safeText);
       }
@@ -86,17 +91,23 @@ export const woofCommand = {
         if (creatorDm) {
           await wait(getCreatorDmTypingDelayMs());
         }
+        const moodNote = creatorDm
+          ? buildMoodPrompt(
+              getCurrentMood({ lastUserMessage: safeText, silentHours })
+            )
+          : undefined;
         let response;
         if (creatorPrompt) {
           response = await generateReply(creatorPrompt.messages, {
             creatorDm: true,
             memoryNote: creatorPrompt.memoryNote || undefined,
+            moodNote,
           });
         } else {
           response = await generateReply([
             ...getConversationHistory(conversationKey),
             { role: 'user', content: safeText },
-          ], { creatorDm });
+          ], { creatorDm, moodNote });
         }
         const bubbles = splitReply(response, config.ai.maxReplyChars);
         if (!bubbles.length) {
