@@ -5,7 +5,6 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import { applyBotStatus } from '../../presence.js';
-import { reschedule } from '../../../scheduler.js';
 import { refreshCreatorCheckins } from '../../../creatorCheckins.js';
 import { resetSettings, settings } from '../../../settings.js';
 import { ensureSettingsAccess } from '../guards.js';
@@ -34,7 +33,6 @@ export const resetSettingsCommand = {
     }
 
     resetSettings();
-    reschedule();
     refreshCreatorCheckins();
 
     try {
@@ -46,11 +44,8 @@ export const resetSettingsCommand = {
     await interaction.reply({
       content: [
         '**Settings reset to .env defaults**',
-        `- Channel: <#${settings.channelId}>`,
-        `- Cron: \`${settings.postCron}\``,
-        `- Timezone: \`${settings.timezone}\``,
-        `- Subreddits (${settings.subreddits.length}): ${settings.subreddits.map((name) => `r/${name}`).join(', ')}`,
-        `- Posting: ${settings.paused ? 'paused' : 'active'}`,
+        `- Status text: ${settings.statusText}`,
+        `- Creator check-ins: ${settings.creatorCheckinsEnabled ? 'enabled' : 'disabled'}`,
       ].join('\n'),
       flags: MessageFlags.Ephemeral,
     });

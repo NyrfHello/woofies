@@ -26,7 +26,7 @@ export const commandStatsCommand = {
     .addStringOption((option) =>
       option
         .setName('command')
-        .setDescription('Command name, e.g. r or randompost')
+        .setDescription('Command name, e.g. woof or ping')
         .setRequired(true)
     ),
 

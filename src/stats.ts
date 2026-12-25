@@ -12,17 +12,13 @@ export interface ErrorEntry {
 
 /**
  * Anonymous aggregate counters shown by /logs and /status.
- * Nothing here identifies a user, server, channel, or subreddit.
+ * Nothing here identifies a user, server, or channel.
  */
 export interface Stats {
   /** When these stats started being collected. */
   since: string;
   /** How many times each slash command was used (command name -> count). */
   commandUsage: Record<string, number>;
-  /** How many posts were successfully sent. */
-  postsSent: number;
-  /** How many times fetching a post from the archive failed. */
-  postFetchFailures: number;
   /** How many AI chat replies were sent successfully. */
   aiReplies: number;
   /** How many AI chat replies failed. */
@@ -42,8 +38,6 @@ function createDefaultStats(): Stats {
   return {
     since: new Date().toISOString(),
     commandUsage: {},
-    postsSent: 0,
-    postFetchFailures: 0,
     aiReplies: 0,
     aiFailures: 0,
     lastError: null,
@@ -94,14 +88,6 @@ function readStats(): Stats {
           ? raw.since
           : new Date().toISOString(),
       commandUsage,
-      postsSent:
-        typeof raw.postsSent === 'number' && raw.postsSent >= 0
-          ? Math.floor(raw.postsSent)
-          : 0,
-      postFetchFailures:
-        typeof raw.postFetchFailures === 'number' && raw.postFetchFailures >= 0
-          ? Math.floor(raw.postFetchFailures)
-          : 0,
       aiReplies:
         typeof raw.aiReplies === 'number' && raw.aiReplies >= 0
           ? Math.floor(raw.aiReplies)
@@ -140,12 +126,6 @@ export function recordCommandUse(commandName: string): void {
   saveStats();
 }
 
-/** Counts one successfully sent post. */
-export function recordPostSent(): void {
-  stats.postsSent += 1;
-  saveStats();
-}
-
 /** Counts an AI reply without storing any conversation details. */
 export function recordAiReply(): void {
   stats.aiReplies += 1;
@@ -156,14 +136,6 @@ export function recordAiReply(): void {
 export function recordAiFailure(): void {
   stats.aiFailures += 1;
   saveStats();
-}
-
-/** Records a failed attempt to fetch a post, with a generic status message. */
-export function recordPostFetchFailure(
-  message = 'Failed to fetch post'
-): void {
-  stats.postFetchFailures += 1;
-  recordError(message);
 }
 
 /** Records the latest generic error message for /status and /logs. */

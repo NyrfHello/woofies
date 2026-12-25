@@ -4,18 +4,18 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { checkArchiveHealth } from '../../../reddit.js';
+import { isAiConfigured } from '../../../ai/provider.js';
 import { settings } from '../../../settings.js';
 import { formatLastError, stats } from '../../../stats.js';
 
 /**
  * /health
- * Shows whether Discord, the scheduler, and the post archive are working.
+ * Shows whether Discord and AI chat are configured and ready.
  */
 export const healthCommand = {
   data: new SlashCommandBuilder()
     .setName('health')
-    .setDescription('Check bot, scheduler, and archive status')
+    .setDescription('Check Discord and AI chat status')
     .setIntegrationTypes(
       ApplicationIntegrationType.GuildInstall,
       ApplicationIntegrationType.UserInstall
@@ -27,21 +27,14 @@ export const healthCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.deferReply();
-
-    const archive = await checkArchiveHealth();
-    const archiveText = archive.ok
-      ? `reachable (${archive.latencyMs}ms)`
-      : `unreachable (${archive.latencyMs}ms)`;
-
-    await interaction.editReply(
+    await interaction.reply(
       [
         '**Woofies health**',
         `- Discord connection: online (${interaction.client.ws.ping}ms)`,
-        `- Scheduler: ${settings.paused ? 'paused' : 'active'} (\`${settings.postCron}\`)`,
-        `- Archive API: ${archiveText}`,
-        `- Posts sent: ${stats.postsSent}`,
-        `- Failed post fetches: ${stats.postFetchFailures}`,
+        `- AI chat: ${isAiConfigured() ? 'configured' : 'off / not configured'}`,
+        `- Creator check-ins: ${settings.creatorCheckinsEnabled ? 'enabled' : 'disabled'}`,
+        `- AI replies: ${stats.aiReplies}`,
+        `- AI failures: ${stats.aiFailures}`,
         `- Last error: ${formatLastError()}`,
       ].join('\n')
     );

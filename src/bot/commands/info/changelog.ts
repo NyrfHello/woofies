@@ -28,15 +28,11 @@ export const changelogCommand = {
     await interaction.reply(
       [
         `**Woofies changelog (v${BOT_VERSION})**`,
-        '- Added `/health`, `/nextpost`, `/invite`, `/changelog`, `/lastpost`, and `/subredditinfo`',
-        '- Added `/searchpost`, `/postfrom`, `/randomfrom`, and `/shuffle`',
-        '- Added `/diagnose`, `/resetsettings`, `/setstatus`, and `/settimezone`',
-        '- `/help` can now show details for one command and has page buttons',
-        '- Added anonymous `/logs`, `/errors`, `/commandstats`, `/poststats`, and `/resetstats`',
-        '- `/status` now shows error details',
+        '- Moved Reddit posting commands and scheduler out to Redgrep',
+        '- Focused Woofies on AI chat, slash commands, and status utilities',
+        '- `/help` supports command details and page buttons',
+        '- Added anonymous `/logs`, `/errors`, `/commandstats`, and `/resetstats`',
         '- Kept the Discord connection warm and handled expired interactions quietly',
-        '- Added `/r`, `/version`, `/uptime`, and made info replies public',
-        '- Fixed dead image links and added the custom bot status',
       ].join('\n')
     );
   },

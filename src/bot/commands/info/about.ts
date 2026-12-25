@@ -26,12 +26,11 @@ export const aboutCommand = {
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     await interaction.reply(
       [
-        '**Woofies** is a small Discord bot that posts random Reddit image',
-        'posts on a schedule and whenever you ask.',
+        '**Woofies** is a small AI chat Discord bot.',
         '',
-        "- Slash commands work in servers, the bot's DMs, and group DMs",
+        "- Mention me in a server/group DM, message my DM, or use `/woof`",
         '- Built with TypeScript and discord.js v14',
-        '- Posts come from the free Arctic Shift archive (see `/sources`)',
+        '- Reddit posting has been moved to Redgrep',
         '- Use `/help` to see all commands',
       ].join('\n')
     );

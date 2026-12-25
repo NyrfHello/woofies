@@ -3,7 +3,6 @@ import { Agent } from 'undici';
 import { startPresenceStatusSync } from './presence.js';
 import { registerCommands } from './registerCommands.js';
 import { handleInteractionCreate } from './events/interactionCreate.js';
-import { startScheduler } from '../scheduler.js';
 import { startCreatorCheckins } from '../creatorCheckins.js';
 import { logger } from '../utils/logger.js';
 import {
@@ -57,7 +56,6 @@ export function createClient(): Client {
 
     try {
       await registerCommands(readyClient);
-      startScheduler(readyClient);
       startCreatorCheckins(readyClient);
       initCreatorSleepDelivery(readyClient);
       logger.info('Bot is online');
