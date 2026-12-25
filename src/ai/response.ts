@@ -1,37 +1,129 @@
+const MAX_BUBBLES = 4;
+const MIN_BUBBLE_CHARS = 16;
+const COMMA_SPLIT_MIN_TOTAL = 42;
+const MAX_SINGLE_BUBBLE_CHARS = 1900;
+
+const EMOTICON_ONLY_PATTERN = /^[:;^><=xXwWoOpPdDvVuU_\-~()[\].,!?/\s]+$/;
+const LIST_FORMAT_PATTERN = /^\s*(?:[-*]|\d+\.)\s/m;
+
+function isOrphanPart(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length < MIN_BUBBLE_CHARS || EMOTICON_ONLY_PATTERN.test(trimmed);
+}
+
+/** Splits a long message into chunks that fit comfortably inside Discord's limit. */
+function chunkLongText(text: string, limit: number): string[] {
+  if (text.length <= limit) return [text];
+
+  const chunks: string[] = [];
+  let remaining = text;
+
+  while (remaining.length > limit) {
+    let splitAt = remaining.lastIndexOf('\n', limit);
+    if (splitAt < Math.floor(limit * 0.5)) {
+      splitAt = remaining.lastIndexOf(' ', limit);
+    }
+    if (splitAt < 1) {
+      splitAt = limit;
+    }
+
+    chunks.push(remaining.slice(0, splitAt).trim());
+    remaining = remaining.slice(splitAt).trim();
+  }
+
+  if (remaining) chunks.push(remaining);
+  return chunks.filter(Boolean);
+}
+
+/** Splits one long comma-joined clause near the middle without leaving short orphans. */
+function splitOnBalancedComma(text: string): string[] {
+  if (text.length < COMMA_SPLIT_MIN_TOTAL || !text.includes(', ')) {
+    return [text];
+  }
+
+  const midpoint = text.length / 2;
+  let bestIndex = -1;
+  let bestDistance = Infinity;
+  let searchFrom = 0;
+
+  while (true) {
+    const commaIndex = text.indexOf(', ', searchFrom);
+    if (commaIndex === -1) break;
+
+    const left = text.slice(0, commaIndex).trim();
+    const right = text.slice(commaIndex + 2).trim();
+
+    if (!isOrphanPart(left) && !isOrphanPart(right)) {
+      const distance = Math.abs(commaIndex - midpoint);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = commaIndex;
+      }
+    }
+
+    searchFrom = commaIndex + 2;
+  }
+
+  if (bestIndex === -1) return [text];
+  return [
+    text.slice(0, bestIndex).trim(),
+    text.slice(bestIndex + 2).trim(),
+  ];
+}
+
 /** Cleans provider output and makes up to four natural Discord message bubbles. */
 export function splitReply(value: string, maxChars: number): string[] {
   const text = value
-    .replace(/@everyone|@here/gi, '@\u200beveryone')
+    .replace(/@(everyone|here)/gi, '@\u200b$1')
     .replace(/<@!?\d+>|<@&\d+>/g, '[mention removed]')
     .trim()
     .slice(0, maxChars);
 
   if (!text) return [];
-  const parts = text.match(/.*?(?:\.{2,}|[.!?,](?=\s|$)|$)/gs)?.map((part) => part.trim()).filter(Boolean) ?? [text];
-  if (parts.length <= 1) {
-    if (text.length <= 1000) return [text];
-    const splitAt = text.lastIndexOf(' ', 1000);
-    if (splitAt < 1) return [text];
-    return [text.slice(0, splitAt).trim(), text.slice(splitAt).trim()];
+
+  // Keep code blocks and structured lists intact instead of breaking them into chat bubbles.
+  if (text.includes('```') || LIST_FORMAT_PATTERN.test(text)) {
+    return chunkLongText(text, MAX_SINGLE_BUBBLE_CHARS);
   }
 
-  const substantialParts: string[] = [];
-  for (let index = 0; index < parts.length; index += 1) {
-    let part = parts[index];
-    while (part.length < 45 && index + 1 < parts.length) {
+  const rawParts = text
+    .split(/\n+/)
+    .flatMap((line) => line.trim().split(/(?<=[.!?])\s+/))
+    .flatMap((part) => splitOnBalancedComma(part.trim()))
+    .filter(Boolean);
+
+  if (rawParts.length <= 1) {
+    return chunkLongText(text, MAX_SINGLE_BUBBLE_CHARS);
+  }
+
+  // Merge tiny pieces or standalone emoticons so they don't become awkward bubbles.
+  const bubbles: string[] = [];
+  for (let index = 0; index < rawParts.length; index += 1) {
+    let part = rawParts[index];
+
+    while (isOrphanPart(part) && index + 1 < rawParts.length) {
       index += 1;
-      part = `${part} ${parts[index]}`;
+      part = `${part} ${rawParts[index]}`;
     }
-    substantialParts.push(part);
+
+    if (isOrphanPart(part) && bubbles.length > 0) {
+      bubbles[bubbles.length - 1] = `${bubbles[bubbles.length - 1]} ${part}`;
+    } else {
+      bubbles.push(part);
+    }
   }
 
-  if (substantialParts.length <= 4) return substantialParts;
-  return [...substantialParts.slice(0, 3), substantialParts.slice(3).join(' ')];
+  const capped =
+    bubbles.length <= MAX_BUBBLES
+      ? bubbles
+      : [...bubbles.slice(0, MAX_BUBBLES - 1), bubbles.slice(MAX_BUBBLES - 1).join(' ')];
+
+  return capped.flatMap((bubble) => chunkLongText(bubble, MAX_SINGLE_BUBBLE_CHARS));
 }
 
-/** Random 5–10 second pause before Woofies starts typing in the creator's DM. */
+/** Random 2.5–7 second pause before Woofies starts typing in the creator's DM. */
 export function getCreatorDmTypingDelayMs(): number {
-  return 5_000 + Math.floor(Math.random() * 5_001);
+  return 2_500 + Math.floor(Math.random() * 4_501);
 }
 
 /** Waits a set time before starting to type. */
@@ -39,10 +131,12 @@ export function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Maps response length to a 5–30 second composing delay. */
+/** Maps response length to a natural 1.2–12 second typing delay. */
 export function getReplyDelayMs(textLength: number, maxChars: number): number {
-  const progress = Math.min(Math.max(textLength, 0) / Math.max(maxChars, 1), 1);
-  return 5_000 + Math.round(progress * 25_000);
+  const safeLength = Math.min(Math.max(textLength, 0), Math.max(maxChars, 1));
+  const msPerChar = 55 + Math.random() * 30;
+  const rawDelay = 800 + Math.round(safeLength * msPerChar);
+  return Math.min(Math.max(rawDelay, 1_200), 12_000);
 }
 
 /** Waits for the composing delay and refreshes Discord's typing indicator. */
@@ -53,8 +147,14 @@ export async function waitWhileTyping(
   let remaining = delayMs;
   while (remaining > 0) {
     const step = Math.min(remaining, 8_000);
-    await new Promise<void>((resolve) => setTimeout(resolve, step));
+    await wait(step);
     remaining -= step;
-    if (remaining > 0) await sendTyping();
+    if (remaining > 0) {
+      try {
+        await sendTyping();
+      } catch {
+        // Ignore transient typing indicator failures so the reply still sends.
+      }
+    }
   }
 }
