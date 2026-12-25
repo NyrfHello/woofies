@@ -161,6 +161,7 @@ export class CreatorMemoryStore {
 
     this.setMetaIfMissing('summary', '');
     this.setMetaIfMissing('summarized_through_id', '0');
+    this.setMetaIfMissing('history_cutoff_at', '0');
     this.setFilePermissions();
   }
 
@@ -217,21 +218,36 @@ export class CreatorMemoryStore {
     }
   }
 
-  /** Returns the newest messages in chronological order. */
-  getRecent(limit: number): MemoryMessage[] {
+  /** Returns the newest messages in chronological order, optionally after a cutoff timestamp. */
+  getRecent(limit: number, afterTimestamp = 0): MemoryMessage[] {
     const safeLimit = Math.max(0, Math.floor(limit));
     if (safeLimit === 0) {
       return [];
     }
 
-    const rows = this.db
-      .prepare(
-        `SELECT id, role, content, created_at
-         FROM messages
-         ORDER BY id DESC
-         LIMIT ?`
-      )
-      .all(safeLimit);
+    const safeCutoff =
+      Number.isFinite(afterTimestamp) && afterTimestamp > 0
+        ? Math.floor(afterTimestamp)
+        : 0;
+    const rows =
+      safeCutoff > 0
+        ? this.db
+            .prepare(
+              `SELECT id, role, content, created_at
+               FROM messages
+               WHERE created_at > ?
+               ORDER BY id DESC
+               LIMIT ?`
+            )
+            .all(safeCutoff, safeLimit)
+        : this.db
+            .prepare(
+              `SELECT id, role, content, created_at
+               FROM messages
+               ORDER BY id DESC
+               LIMIT ?`
+            )
+            .all(safeLimit);
 
     return rows.map(toMessage).reverse();
   }
@@ -260,6 +276,31 @@ export class CreatorMemoryStore {
 
   getSummary(): string {
     return this.getMeta('summary') ?? '';
+  }
+
+  getHistoryCutoffAt(): number {
+    const parsed = Number.parseInt(
+      this.getMeta('history_cutoff_at') ?? '',
+      10
+    );
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+
+  /** Persists a non-destructive cutoff timestamp without deleting archived messages or summary. */
+  setHistoryCutoffAt(timestamp: number): void {
+    const safeCutoff =
+      Number.isFinite(timestamp) && timestamp > 0 ? Math.floor(timestamp) : 0;
+    this.withTransaction(() => {
+      this.setMeta('history_cutoff_at', String(safeCutoff));
+    });
+  }
+
+  getMessageCount(): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS count FROM messages')
+      .get();
+    const count = Number(row?.count ?? 0);
+    return Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0;
   }
 
   getSummarizedThroughId(): number {
@@ -317,6 +358,9 @@ export class CreatorMemoryStore {
   }
 
   saveSummary(summary: string, throughId: number): void {
+    if (!summary.trim()) {
+      throw new Error('Refusing to overwrite rolling summary with empty text');
+    }
     this.withTransaction(() => {
       this.setMeta('summary', summary);
       this.setMeta('summarized_through_id', String(throughId));
