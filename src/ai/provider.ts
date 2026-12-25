@@ -119,6 +119,14 @@ async function callGemini(
       parts: [{ text: message.content }],
     }));
 
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.85,
+    maxOutputTokens: 500,
+  };
+  if (/^gemini-2\.5-flash(?:-|$)/i.test(settings.model.trim())) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
   const json = await requestJson(url, {
     method: 'POST',
     headers: {
@@ -128,10 +136,7 @@ async function callGemini(
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents,
-      generationConfig: {
-        temperature: 0.85,
-        maxOutputTokens: 500,
-      },
+      generationConfig,
     }),
   });
 
