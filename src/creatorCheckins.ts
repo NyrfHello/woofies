@@ -11,13 +11,17 @@ import {
 } from './ai/provider.js';
 import {
   buildCreatorCheckinMemoryNote,
+  buildCreatorTimeNote,
   saveCreatorAssistantMessage,
 } from './ai/creatorChat.js';
-import { buildMoodPrompt, getCurrentMood } from './ai/mood.js';
+import { buildMoodPrompt, getCurrentMood, getWibHour } from './ai/mood.js';
 import { splitReply } from './ai/response.js';
 
 const STATE_FILE = path.join(process.cwd(), 'data', 'creator-checkins.json');
 const HOUR_MS = 60 * 60_000;
+const WIB_OFFSET_MS = 7 * HOUR_MS;
+const QUIET_START_WIB_HOUR = 23;
+const QUIET_END_WIB_HOUR = 6;
 const MAX_STALE_PENDING_MS = 24 * HOUR_MS;
 const PROACTIVE_MESSAGE_MAX_CHARS = 400;
 
@@ -28,9 +32,10 @@ const GOODNIGHT_PATTERNS = [
   /\bgn\b/i,
   /\bselamat\s+tidur\b/i,
   /\bmet\s+tidur\b/i,
-  /\btidur\s+dulu\b/i,
-  /\bmau\s+tidur\b/i,
-  /\bpengen\s+tidur\b/i,
+  /\b(?:tidur|bobo)\s+dulu\b/i,
+  /\bmau\s+(?:tidur|bobo)\b/i,
+  /\bpengen\s+(?:tidur|bobo)\b/i,
+  /\botw\s+(?:tidur|bobo)\b/i,
   /\bsleep\s*time\b/i,
   /\b(?:going|gonna|off)\s+to\s+(?:bed|sleep)\b/i,
   /\b(?:heading|head(?:ing)?)\s+to\s+bed\b/i,
@@ -38,12 +43,32 @@ const GOODNIGHT_PATTERNS = [
   /おやすみ/,
 ];
 
+const FOCUS_PATTERNS = [
+  /\bmode\s+fokus\b/i,
+  /\bfocus\s+mode\b/i,
+  /\bdeep\s+work\b/i,
+  /\bjangan\s+ganggu\b/i,
+  /\bdo\s+not\s+disturb\b/i,
+  /\bdnd\b/i,
+  /\b(?:mau|lagi|lanjut|butuh)\s+fokus\b/i,
+  /\bfokus\s+dulu\b/i,
+  /\b(?:gonna|need\s+to|going\s+to)\s+focus\b/i,
+  /\b(?:mau|lanjut)\s+(?:kerja|belajar|nugas|coding|ngoding)\s+dulu\b/i,
+  /\b(?:kerja|belajar|nugas)\s+dulu\b/i,
+  /\bsibuk\s+dulu\b/i,
+  /\b(?:lagi|ada)\s+(?:meeting|rapat|ujian|uts|uas|kuliah|kelas)\b/i,
+  /\bin\s+a\s+meeting\b/i,
+];
+
+type QuietReason = 'goodnight' | 'focus';
+
 interface CreatorCheckinState {
   nextCheckinAt: number;
   awaitingReply: boolean;
   pendingCheckinAt: number;
   followUpAt: number;
   quietUntilReply: boolean;
+  quietReason?: QuietReason;
   lastCreatorMessageAt: number;
 }
 
@@ -76,12 +101,17 @@ function readState(): CreatorCheckinState {
     }
 
     const data = parsed as Record<string, unknown>;
+    const quietReason: QuietReason | undefined =
+      data.quietReason === 'goodnight' || data.quietReason === 'focus'
+        ? data.quietReason
+        : undefined;
     return {
       nextCheckinAt: timestampValue(data.nextCheckinAt),
       awaitingReply: data.awaitingReply === true,
       pendingCheckinAt: timestampValue(data.pendingCheckinAt),
       followUpAt: timestampValue(data.followUpAt),
       quietUntilReply: data.quietUntilReply === true,
+      quietReason,
       lastCreatorMessageAt: timestampValue(data.lastCreatorMessageAt),
     };
   } catch {
@@ -119,19 +149,48 @@ function randomDelayAt(now: number, minHours: number, maxHours: number): number 
   return now + minMs + Math.floor(Math.random() * (span + 1));
 }
 
+/** True when the given time falls inside quiet hours (23:00–06:00 WIB). */
+export function isWithinQuietHours(now = Date.now()): boolean {
+  const hour = getWibHour(new Date(now));
+  return hour >= QUIET_START_WIB_HOUR || hour < QUIET_END_WIB_HOUR;
+}
+
+/** Returns the next 06:00 WIB timestamp after a moment inside quiet hours. */
+function nextQuietHoursEndAt(now = Date.now()): number {
+  const wib = new Date(now + WIB_OFFSET_MS);
+  const year = wib.getUTCFullYear();
+  const month = wib.getUTCMonth();
+  const date = wib.getUTCDate();
+  const dayOffset = wib.getUTCHours() >= QUIET_START_WIB_HOUR ? 1 : 0;
+  return (
+    Date.UTC(year, month, date + dayOffset, QUIET_END_WIB_HOUR, 0, 0) -
+    WIB_OFFSET_MS
+  );
+}
+
+function clampOutOfQuietHours(timestamp: number): number {
+  return isWithinQuietHours(timestamp)
+    ? nextQuietHoursEndAt(timestamp)
+    : timestamp;
+}
+
 function randomNextCheckinAt(now = Date.now()): number {
-  return randomDelayAt(
-    now,
-    config.creatorCheckins.minHours,
-    config.creatorCheckins.maxHours
+  return clampOutOfQuietHours(
+    randomDelayAt(
+      now,
+      config.creatorCheckins.minHours,
+      config.creatorCheckins.maxHours
+    )
   );
 }
 
 function randomFollowUpAt(now = Date.now()): number {
-  return randomDelayAt(
-    now,
-    config.creatorCheckins.followUpMinHours,
-    config.creatorCheckins.followUpMaxHours
+  return clampOutOfQuietHours(
+    randomDelayAt(
+      now,
+      config.creatorCheckins.followUpMinHours,
+      config.creatorCheckins.followUpMaxHours
+    )
   );
 }
 
@@ -239,6 +298,16 @@ export function isGoodnightText(text: string): boolean {
   return GOODNIGHT_PATTERNS.some((pattern) => pattern.test(text));
 }
 
+/** True when a message signals focus mode or stepping away to work/study. */
+export function isFocusText(text: string): boolean {
+  return FOCUS_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+/** Timestamp (ms) of the last recorded creator DM, or 0 if none yet. */
+export function getLastCreatorMessageAt(): number {
+  return state.lastCreatorMessageAt;
+}
+
 /** Hours elapsed since the last recorded creator DM (0 if none recorded yet). */
 export function getCreatorSilentHours(now = Date.now()): number {
   if (state.lastCreatorMessageAt <= 0 || now <= state.lastCreatorMessageAt) {
@@ -249,15 +318,21 @@ export function getCreatorSilentHours(now = Date.now()): number {
 
 /**
  * Records a creator DM message: replies cancel follow-ups and reschedule
- * the next check-in, while good-night messages pause everything until the
- * creator messages again.
+ * the next check-in, while good-night or focus-mode messages pause proactive
+ * check-ins until the creator messages again.
  */
 export function noteCreatorMessage(text: string): void {
   const now = Date.now();
   state.lastCreatorMessageAt = now;
 
-  if (isGoodnightText(text)) {
+  const pauseReason: QuietReason | undefined = isGoodnightText(text)
+    ? 'goodnight'
+    : isFocusText(text)
+      ? 'focus'
+      : undefined;
+  if (pauseReason) {
     state.quietUntilReply = true;
+    state.quietReason = pauseReason;
     state.awaitingReply = false;
     state.pendingCheckinAt = 0;
     state.followUpAt = 0;
@@ -268,6 +343,7 @@ export function noteCreatorMessage(text: string): void {
   }
 
   state.quietUntilReply = false;
+  state.quietReason = undefined;
   state.awaitingReply = false;
   state.pendingCheckinAt = 0;
   state.followUpAt = 0;
@@ -307,6 +383,7 @@ function scheduleNextAfterReply(now: number): void {
   state.pendingCheckinAt = 0;
   state.followUpAt = 0;
   state.quietUntilReply = false;
+  state.quietReason = undefined;
   state.nextCheckinAt = randomNextCheckinAt(now);
   saveState();
 }
@@ -332,7 +409,10 @@ async function sendProactive(
   }
 
   try {
-    const memoryNote = buildCreatorCheckinMemoryNote() || undefined;
+    const timeNote = buildCreatorTimeNote(state.lastCreatorMessageAt);
+    const memoryBody = buildCreatorCheckinMemoryNote();
+    const memoryNote =
+      [timeNote, memoryBody].filter(Boolean).join('\n\n') || undefined;
     const mood = getCurrentMood({ silentHours: getCreatorSilentHours() });
     const raw = await generateCreatorCheckin({
       kind,
@@ -345,6 +425,16 @@ async function sendProactive(
       state.quietUntilReply ||
       state.lastCreatorMessageAt >= triggeredAt
     ) {
+      return;
+    }
+    if (isWithinQuietHours()) {
+      const deferredAt = nextQuietHoursEndAt();
+      if (kind === 'followup') {
+        state.followUpAt = deferredAt;
+      } else {
+        state.nextCheckinAt = deferredAt;
+      }
+      saveState();
       return;
     }
     if (kind === 'checkin' && state.awaitingReply) {
@@ -412,6 +502,12 @@ async function processDue(): Promise<void> {
       saveState();
       return;
     }
+    if (isWithinQuietHours(now)) {
+      state.followUpAt = nextQuietHoursEndAt(now);
+      saveState();
+      refreshSchedule();
+      return;
+    }
 
     processing = true;
     try {
@@ -437,6 +533,12 @@ async function processDue(): Promise<void> {
     scheduleAt(state.nextCheckinAt);
     return;
   }
+  if (isWithinQuietHours(now)) {
+    state.nextCheckinAt = nextQuietHoursEndAt(now);
+    saveState();
+    refreshSchedule();
+    return;
+  }
 
   processing = true;
   try {
@@ -452,6 +554,7 @@ export interface CreatorCheckinStatus {
   configured: boolean;
   awaitingReply: boolean;
   quietUntilReply: boolean;
+  quietReason?: QuietReason;
   nextCheckinAt: number;
   followUpAt: number;
   minHours: number;
@@ -467,6 +570,7 @@ export function getCreatorCheckinStatus(): CreatorCheckinStatus {
     configured: Boolean(config.creatorUserId) && isAiConfigured(),
     awaitingReply: state.awaitingReply,
     quietUntilReply: state.quietUntilReply,
+    quietReason: state.quietReason,
     nextCheckinAt: state.nextCheckinAt,
     followUpAt: state.followUpAt,
     minHours: config.creatorCheckins.minHours,
