@@ -19,22 +19,34 @@ import {
   isCreatorUser,
   saveCreatorMemoryTurn,
 } from '../../ai/creatorChat.js';
-import { buildMoodPrompt, getCurrentMood } from '../../ai/mood.js';
+import { buildMoodPrompt, getCurrentMood, type MoodId } from '../../ai/mood.js';
 import {
   buildSchedulePrompt,
-  getCurrentSchedule,
+  getMasyaDayContext,
   getScheduleDelayMs,
+  getSleepDeferAt,
   isUrgentOrSeriousText,
+  shouldIgnoreWhileSleeping,
 } from '../../ai/schedule.js';
+import {
+  consumePendingSleepReply,
+  enqueuePendingSleepReply,
+  hasPendingSleepReply,
+  startPendingSleepReplies,
+  type PendingSleepReply,
+} from '../../ai/sleepQueue.js';
 import {
   getCreatorSilentHours,
   getLastCreatorMessageAt,
+  isGoodnightText,
   noteCreatorMessage,
 } from '../../creatorCheckins.js';
 import { AiError, generateReply, type ChatMessage } from '../../ai/provider.js';
 import {
   getCreatorDmTypingDelayMs,
+  getReactionDelayMs,
   getReplyDelayMs,
+  parseReactionReply,
   splitReply,
   wait,
   waitWhileTyping,
@@ -51,12 +63,16 @@ const cooldowns = new Map<string, number>();
 const recentRequests = new Map<string, number[]>();
 let activeRequests = 0;
 
+const MISSED_SLEEP_NOTE =
+  'Catatan: semalam/tadi kamu sempat ketiduran jadi chat creator baru kebaca dan kebalas sekarang. Selipin permintaan maaf kecil yang manis kalau pas.';
+
 interface QueuedCreatorMessage {
   message: Message;
   text: string;
   botId: string;
   silentHours: number;
   lastCreatorMessageAt: number;
+  missedWhileSleeping?: boolean;
 }
 
 let creatorBurst: QueuedCreatorMessage[] = [];
@@ -66,6 +82,42 @@ let creatorLastMessageAt = 0;
 let creatorLastTypingAt = 0;
 let creatorScheduleReadyAt = 0;
 let creatorMessageVersion = 0;
+
+const QUESTION_PATTERN =
+  /\?|\b(?:apa|apakah|kenapa|knp|mengapa|gimana|gmn|bagaimana|kapan|siapa|dimana|di\s+mana|kemana|ke\s+mana|berapa|yang\s+mana|yg\s+mana|what|why|how|when|who|where|which)\b/i;
+
+function getLastAssistantMessage(messages: ChatMessage[]): string | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'assistant') {
+      return messages[index].content;
+    }
+  }
+  return null;
+}
+
+function canAllowReactionOnly(
+  text: string,
+  messages: ChatMessage[],
+  silentHours: number,
+  mood: MoodId
+): boolean {
+  if (mood === 'ngambek_tipis') return false;
+  if (silentHours >= 2) return false;
+  if (isUrgentOrSeriousText(text)) return false;
+  if (QUESTION_PATTERN.test(text)) return false;
+
+  const lastAssistant = getLastAssistantMessage(messages);
+  if (lastAssistant?.trim().startsWith('[reacted:')) {
+    return false;
+  }
+
+  // Only allow reaction-only on good night if Woofies already replied good night.
+  if (isGoodnightText(text) && !(lastAssistant && isGoodnightText(lastAssistant))) {
+    return false;
+  }
+
+  return true;
+}
 
 interface SendableChannel {
   sendTyping(): Promise<void>;
@@ -218,20 +270,140 @@ function queueCreatorDmMessage(
 ): void {
   const now = Date.now();
   const isFirstInQueue = creatorBurst.length === 0 && creatorScheduleReadyAt === 0;
+  const urgent = isUrgentOrSeriousText(text);
+  const dayContext = getMasyaDayContext(now);
+
+  // Urgent DMs pull forward any messages deferred while sleeping.
+  if (urgent && hasPendingSleepReply()) {
+    const deferred = consumePendingSleepReply();
+    if (deferred) {
+      creatorBurst.push({
+        message,
+        text: `${deferred.texts.join('\n')}\n${text}`,
+        botId,
+        silentHours: deferred.silentHours,
+        lastCreatorMessageAt: deferred.lastCreatorMessageAt,
+        missedWhileSleeping: true,
+      });
+      creatorLastMessageAt = now;
+      creatorLastTypingAt = 0;
+      creatorMessageVersion += 1;
+      creatorScheduleReadyAt = now;
+      if (!creatorFlushing) scheduleCreatorFlush();
+      return;
+    }
+  }
+
+  // Non-urgent DMs during sleep: 70% sleep through and defer until 06:00–06:30 WIB.
+  if (!urgent && dayContext.schedule === 'sleep') {
+    if (hasPendingSleepReply()) {
+      enqueuePendingSleepReply(text, {
+        deliverAt: getSleepDeferAt(now),
+        lastCreatorMessageAt,
+        silentHours,
+        now,
+      });
+      return;
+    }
+    if (isFirstInQueue && shouldIgnoreWhileSleeping()) {
+      enqueuePendingSleepReply(text, {
+        deliverAt: getSleepDeferAt(now),
+        lastCreatorMessageAt,
+        silentHours,
+        now,
+      });
+      return;
+    }
+  }
+
   creatorBurst.push({ message, text, botId, silentHours, lastCreatorMessageAt });
   creatorLastMessageAt = now;
   // Sending a message ends the current typing session.
   creatorLastTypingAt = 0;
   creatorMessageVersion += 1;
 
-  if (isUrgentOrSeriousText(text)) {
+  if (urgent) {
     // Urgent/serious/technical messages bypass busy and sleep delays right away.
     creatorScheduleReadyAt = now;
   } else if (isFirstInQueue) {
-    creatorScheduleReadyAt = now + getScheduleDelayMs(getCurrentSchedule(now));
+    creatorScheduleReadyAt = now + getScheduleDelayMs(dayContext.schedule);
   }
 
   if (!creatorFlushing) scheduleCreatorFlush();
+}
+
+async function deliverPendingSleepReply(
+  client: Client,
+  pending: PendingSleepReply
+): Promise<boolean> {
+  if (!config.ai.enabled || !config.ai.apiKey || !config.ai.model) return false;
+  if (!config.creatorUserId) return false;
+
+  const conversationKey = `dm:${config.creatorUserId}`;
+  const combinedText = pending.texts.join('\n').trim();
+  if (!combinedText) return true;
+
+  const { prompt, memoryNote, usesCreatorMemory } = buildPromptForReply(
+    combinedText,
+    conversationKey,
+    true
+  );
+  const timeNote = buildCreatorTimeNote(pending.lastCreatorMessageAt);
+  const combinedMemoryNote =
+    [timeNote, MISSED_SLEEP_NOTE, memoryNote].filter(Boolean).join('\n\n') ||
+    undefined;
+  const mood = getCurrentMood({
+    lastUserMessage: combinedText,
+    silentHours: pending.silentHours,
+  });
+  const scheduleNote = isUrgentOrSeriousText(combinedText)
+    ? undefined
+    : buildSchedulePrompt(getMasyaDayContext());
+
+  const creator = await client.users.fetch(config.creatorUserId);
+  const channel = await creator.createDM();
+  const response = await generateReply(prompt, {
+    creatorDm: true,
+    memoryNote: combinedMemoryNote,
+    moodNote: buildMoodPrompt(mood),
+    scheduleNote,
+    allowReactionOnly: false,
+  });
+  const parsed = parseReactionReply(response);
+  const text = parsed.kind === 'text' ? parsed.text : '';
+  const chunks = splitReply(text, config.ai.maxReplyChars);
+  if (!chunks.length) {
+    logger.error('Deferred sleep reply was empty');
+    return false;
+  }
+
+  const sentChunks: string[] = [];
+  for (const chunk of chunks) {
+    await channel.sendTyping();
+    await waitWhileTyping(
+      getReplyDelayMs(chunk.length, config.ai.maxReplyChars),
+      () => channel.sendTyping()
+    );
+    await channel.send({
+      content: chunk,
+      allowedMentions: { parse: [], repliedUser: false },
+    });
+    sentChunks.push(chunk);
+  }
+
+  const storedAssistantText = sentChunks.join('\n');
+  if (usesCreatorMemory) {
+    saveCreatorMemoryTurn(combinedText, storedAssistantText);
+  } else {
+    rememberConversationTurn(conversationKey, combinedText, storedAssistantText);
+  }
+  recordAiReply();
+  return true;
+}
+
+/** Resumes any creator DMs deferred during sleep hours after startup. */
+export function initCreatorSleepDelivery(client: Client): void {
+  startPendingSleepReplies((pending) => deliverPendingSleepReply(client, pending));
 }
 
 /** Extends the quiet window while the creator is still typing in their DM. */
@@ -301,24 +473,70 @@ async function flushCreatorBurst(): Promise<void> {
       );
 
       try {
-        await channel.sendTyping();
         const timeNote = buildCreatorTimeNote(batch[0].lastCreatorMessageAt);
+        const missedSleepNote = batch.some((item) => item.missedWhileSleeping)
+          ? MISSED_SLEEP_NOTE
+          : undefined;
         const combinedMemoryNote =
-          [timeNote, memoryNote].filter(Boolean).join('\n\n') || undefined;
+          [timeNote, missedSleepNote, memoryNote]
+            .filter(Boolean)
+            .join('\n\n') || undefined;
         const mood = getCurrentMood({
           lastUserMessage: combinedText,
           silentHours: batch[0].silentHours,
         });
         const scheduleNote = isUrgentOrSeriousText(combinedText)
           ? undefined
-          : buildSchedulePrompt(getCurrentSchedule());
+          : buildSchedulePrompt(getMasyaDayContext());
+        const allowReactionOnly = canAllowReactionOnly(
+          combinedText,
+          prompt,
+          batch[0].silentHours,
+          mood
+        );
         const response = await generateReply(prompt, {
           creatorDm: true,
           memoryNote: combinedMemoryNote,
           moodNote: buildMoodPrompt(mood),
           scheduleNote,
+          allowReactionOnly,
         });
-        const chunks = splitReply(response, config.ai.maxReplyChars);
+        const parsed = parseReactionReply(response);
+
+        if (parsed.kind === 'reaction') {
+          if (!allowReactionOnly) {
+            logger.error('Ignored disallowed reaction-only AI reply');
+            continue;
+          }
+          if (!(await waitForCreatorQuietDelay(getReactionDelayMs(), version))) {
+            creatorBurst.unshift(...batch);
+            continue;
+          }
+          try {
+            await lastMessage.react(parsed.emoji);
+            const storedReaction = `[reacted: ${parsed.emoji}]`;
+            if (usesCreatorMemory) {
+              saveCreatorMemoryTurn(combinedText, storedReaction);
+            } else {
+              rememberConversationTurn(
+                conversationKey,
+                combinedText,
+                storedReaction
+              );
+            }
+            recordAiReply();
+          } catch {
+            logger.error('Could not add Discord reaction');
+          }
+          continue;
+        }
+
+        if (!parsed.text) {
+          logger.error('AI reaction reply was empty or invalid');
+          continue;
+        }
+
+        const chunks = splitReply(parsed.text, config.ai.maxReplyChars);
         if (!chunks.length) throw new Error('Empty AI response');
 
         const sentChunks: string[] = [];
