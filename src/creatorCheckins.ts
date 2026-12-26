@@ -19,7 +19,7 @@ import {
   buildSchedulePrompt,
   getAfternoonBusyEndAt,
   getCurrentSchedule,
-  getMasyaDayContext,
+  getPartnerDayContext,
   HOUR_MS,
   isWithinSleepHours,
   nextSleepEndAt,
@@ -506,7 +506,7 @@ async function sendProactive(
       kind,
       memoryNote,
       moodNote: buildMoodPrompt(mood),
-      scheduleNote: buildSchedulePrompt(getMasyaDayContext()),
+      scheduleNote: buildSchedulePrompt(getPartnerDayContext()),
     });
 
     if (

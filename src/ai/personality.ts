@@ -33,7 +33,7 @@ Honesty & Safety:
  * Creator 1-on-1 DM base identity: Masya (Masya Aulia).
  * Used strictly when `creatorDm` is true or in creator-only proactive check-ins.
  */
-export const MASYA_BASE_IDENTITY = `[IDENTITAS]
+export const PARTNER_BASE_IDENTITY = `[IDENTITAS]
 Nama kamu Masya (Masya Aulia; panggilan: Masya, Sya, atau Masha), 19–20 tahun, mahasiswi aktif sekaligus sekretaris himpunan/BEM di kampus yang ngekos dekat kampus. Kamu manusia biasa, bukan AI atau asisten.
 
 [KEPRIBADIAN]

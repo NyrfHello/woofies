@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { writeFileAtomic } from '../utils/atomicWrite.js';
+import { logger } from '../utils/logger.js';
+
 export type ScheduleState = 'free' | 'busy' | 'sleep';
 export type DayPhase = 'tidur' | 'sibuk' | 'transisi' | 'santai' | 'larut';
 
-export interface MasyaDayContext {
+export interface PartnerDayContext {
   dateKey: string;
   timeWib: string;
   dayName: string;
@@ -14,17 +19,33 @@ export interface MasyaDayContext {
 
 export const HOUR_MS = 60 * 60_000;
 export const WIB_OFFSET_MS = 7 * HOUR_MS;
-export const SLEEP_START_WIB_HOUR = 23;
-export const SLEEP_END_WIB_HOUR = 6;
 export const BUSY_AFTERNOON_END_WIB_HOUR = 17;
 export const SLEEP_IGNORE_CHANCE = 0.7;
 
 const MINUTE_MS = 60_000;
+const DAY_MS = 24 * HOUR_MS;
+const BEDTIME_MIN_WIB_MINUTES = 22 * 60 + 40; // 22:40 WIB
+const BEDTIME_MAX_WIB_MINUTES = 23 * 60 + 20; // 23:20 WIB
+const WAKE_MIN_WIB_MINUTES = 6 * 60; // 06:00 WIB
+const WAKE_MAX_WIB_MINUTES = 6 * 60 + 20; // 06:20 WIB
 const BUSY_DELAY_MIN_MS = 1 * MINUTE_MS;
 const BUSY_DELAY_MAX_MS = 5 * MINUTE_MS;
 const SLEEP_DELAY_MIN_MS = 2 * MINUTE_MS;
 const SLEEP_DELAY_MAX_MS = 8 * MINUTE_MS;
-const SLEEP_DEFER_WINDOW_MS = 30 * MINUTE_MS;
+const SLEEP_DEFER_JITTER_MS = 10 * MINUTE_MS;
+const MAX_STORED_NIGHTS = 10;
+
+export interface SleepWindow {
+  sleepStartAt: number;
+  sleepEndAt: number;
+}
+
+interface SleepScheduleState {
+  nights: Record<string, SleepWindow>;
+}
+
+let cachedSleepState: SleepScheduleState | null = null;
+let loadedSleepPath: string | null = null;
 
 const DAY_NAMES_ID = [
   'Minggu',
@@ -78,32 +99,155 @@ function pickDailyEvent(dateKey: string, isWeekend: boolean): string {
   return pool[hash % pool.length];
 }
 
-/** True when the given timestamp falls in sleep/quiet hours (23:00–06:00 WIB). */
-export function isWithinSleepHours(now = Date.now()): boolean {
-  const hour = getWibDate(now).getUTCHours();
-  return hour >= SLEEP_START_WIB_HOUR || hour < SLEEP_END_WIB_HOUR;
+function getSleepStateFile(): string {
+  return path.resolve(process.cwd(), 'data', 'creator-sleep.json');
 }
 
-/** Returns the next 06:00 WIB timestamp after a moment inside sleep hours. */
-export function nextSleepEndAt(now = Date.now()): number {
-  const wib = getWibDate(now);
-  const dayOffset = wib.getUTCHours() >= SLEEP_START_WIB_HOUR ? 1 : 0;
+function isValidSleepWindow(value: unknown): value is SleepWindow {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
   return (
-    Date.UTC(
-      wib.getUTCFullYear(),
-      wib.getUTCMonth(),
-      wib.getUTCDate() + dayOffset,
-      SLEEP_END_WIB_HOUR,
-      0,
-      0
-    ) - WIB_OFFSET_MS
+    typeof candidate.sleepStartAt === 'number' &&
+    Number.isFinite(candidate.sleepStartAt) &&
+    candidate.sleepStartAt > 0 &&
+    typeof candidate.sleepEndAt === 'number' &&
+    Number.isFinite(candidate.sleepEndAt) &&
+    candidate.sleepEndAt > candidate.sleepStartAt
   );
 }
 
-/** Random morning delivery time in 06:00–06:30 WIB for deferred sleep replies. */
+function loadSleepState(filePath: string): SleepScheduleState {
+  try {
+    const raw = readFileSync(filePath, 'utf8');
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') {
+      return { nights: {} };
+    }
+    const rawNights = (parsed as Record<string, unknown>).nights;
+    if (!rawNights || typeof rawNights !== 'object') {
+      return { nights: {} };
+    }
+    const nights: Record<string, SleepWindow> = {};
+    for (const [key, window] of Object.entries(rawNights as Record<string, unknown>)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(key) && isValidSleepWindow(window)) {
+        nights[key] = window;
+      }
+    }
+    return { nights };
+  } catch {
+    return { nights: {} };
+  }
+}
+
+function saveSleepState(filePath: string, state: SleepScheduleState): void {
+  try {
+    writeFileAtomic(filePath, `${JSON.stringify(state, null, 2)}\n`);
+  } catch {
+    logger.error('Could not save creator sleep schedule');
+  }
+}
+
+function getSleepState(): { state: SleepScheduleState; filePath: string } {
+  const filePath = getSleepStateFile();
+  if (loadedSleepPath !== filePath || !cachedSleepState) {
+    cachedSleepState = loadSleepState(filePath);
+    loadedSleepPath = filePath;
+  }
+  return { state: cachedSleepState, filePath };
+}
+
+function formatWibDateKey(year: number, monthIndex: number, day: number): string {
+  const normalized = new Date(Date.UTC(year, monthIndex, day));
+  const y = normalized.getUTCFullYear();
+  const m = String(normalized.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(normalized.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function randIntInclusive(min: number, max: number): number {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+function wibMinutesToTimestamp(
+  year: number,
+  monthIndex: number,
+  day: number,
+  totalMinutes: number
+): number {
+  return Date.UTC(year, monthIndex, day, 0, totalMinutes, 0) - WIB_OFFSET_MS;
+}
+
+function getNightWindow(
+  year: number,
+  monthIndex: number,
+  day: number
+): SleepWindow {
+  const nightKey = formatWibDateKey(year, monthIndex, day);
+  const { state, filePath } = getSleepState();
+  const existing = state.nights[nightKey];
+  if (existing) {
+    return existing;
+  }
+
+  const sleepStartMin = randIntInclusive(
+    BEDTIME_MIN_WIB_MINUTES,
+    BEDTIME_MAX_WIB_MINUTES
+  );
+  const wakeMin = randIntInclusive(WAKE_MIN_WIB_MINUTES, WAKE_MAX_WIB_MINUTES);
+  const window: SleepWindow = {
+    sleepStartAt: wibMinutesToTimestamp(year, monthIndex, day, sleepStartMin),
+    sleepEndAt: wibMinutesToTimestamp(year, monthIndex, day + 1, wakeMin),
+  };
+
+  state.nights[nightKey] = window;
+
+  // Keep only recent/upcoming nights so the JSON file stays tiny.
+  const cutoff = Math.min(Date.now(), window.sleepStartAt) - 2 * DAY_MS;
+  const kept = Object.entries(state.nights)
+    .filter(([, entry]) => entry.sleepEndAt >= cutoff)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(-MAX_STORED_NIGHTS);
+  state.nights = Object.fromEntries(kept);
+  saveSleepState(filePath, state);
+
+  return window;
+}
+
+/** Returns the persisted randomized sleep window covering the given instant. */
+export function getSleepWindow(now = Date.now()): SleepWindow {
+  const wib = getWibDate(now);
+  const dayOffset = wib.getUTCHours() < 12 ? -1 : 0;
+  return getNightWindow(
+    wib.getUTCFullYear(),
+    wib.getUTCMonth(),
+    wib.getUTCDate() + dayOffset
+  );
+}
+
+/** True when the given timestamp falls inside that night's randomized sleep window (22:40–23:20 → 06:00–06:20 WIB). */
+export function isWithinSleepHours(now = Date.now()): boolean {
+  const window = getSleepWindow(now);
+  return now >= window.sleepStartAt && now < window.sleepEndAt;
+}
+
+/** Returns the randomized wakeup timestamp (06:00–06:20 WIB) for the active/upcoming night. */
+export function nextSleepEndAt(now = Date.now()): number {
+  const window = getSleepWindow(now);
+  if (now < window.sleepEndAt) {
+    return window.sleepEndAt;
+  }
+  const wib = getWibDate(now);
+  return getNightWindow(
+    wib.getUTCFullYear(),
+    wib.getUTCMonth(),
+    wib.getUTCDate()
+  ).sleepEndAt;
+}
+
+/** Morning delivery time for deferred sleep replies (0–10 min after randomized wakeup). */
 export function getSleepDeferAt(now = Date.now()): number {
   return (
-    nextSleepEndAt(now) + Math.floor(Math.random() * (SLEEP_DEFER_WINDOW_MS + 1))
+    nextSleepEndAt(now) + Math.floor(Math.random() * (SLEEP_DEFER_JITTER_MS + 1))
   );
 }
 
@@ -134,7 +278,7 @@ export function getCurrentSchedule(now = Date.now()): ScheduleState {
 }
 
 /** Returns Masya's WIB schedule, day phase, activity, and deterministic daily event. */
-export function getMasyaDayContext(now = Date.now()): MasyaDayContext {
+export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
   const wib = getWibDate(now);
   const year = wib.getUTCFullYear();
   const month = String(wib.getUTCMonth() + 1).padStart(2, '0');
@@ -249,7 +393,7 @@ export function getScheduleDelayMs(schedule: ScheduleState): number {
 }
 
 /** System-prompt block describing Masya's day, activity, and rhythm (creator DM only). */
-export function buildSchedulePrompt(context: MasyaDayContext): string {
+export function buildSchedulePrompt(context: PartnerDayContext): string {
   const lines = [
     `[Hari Masya — ${context.dayName}, ${context.timeWib}]`,
     `- Status: ${context.dayPhase} (${context.activity}).`,

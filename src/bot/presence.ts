@@ -1,5 +1,5 @@
 import { ActivityType, type Client, type PresenceStatusData } from 'discord.js';
-import { getMasyaDayContext, type DayPhase } from '../ai/schedule.js';
+import { getPartnerDayContext, type DayPhase } from '../ai/schedule.js';
 import { settings } from '../settings.js';
 import { logger } from '../utils/logger.js';
 
@@ -19,7 +19,7 @@ let syncTimer: ReturnType<typeof setInterval> | null = null;
 export function getScheduledPresenceStatus(
   now = Date.now()
 ): PresenceStatusData {
-  return PHASE_STATUS_MAP[getMasyaDayContext(now).dayPhase];
+  return PHASE_STATUS_MAP[getPartnerDayContext(now).dayPhase];
 }
 
 /** Updates the custom status text while matching the scheduled presence dot. */

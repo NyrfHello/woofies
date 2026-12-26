@@ -1,5 +1,5 @@
 import { config, type AiProviderName } from '../config.js';
-import { MASYA_BASE_IDENTITY, SYSTEM_PROMPT } from './personality.js';
+import { PARTNER_BASE_IDENTITY, SYSTEM_PROMPT } from './personality.js';
 import { ALLOWED_REACTION_EMOJIS } from './response.js';
 
 /** One message in a conversation. */
@@ -440,7 +440,7 @@ export async function generateReply(
   }
 
   const basePrompt = options.creatorDm
-    ? `${MASYA_BASE_IDENTITY}\n\n${CREATOR_DM_PROMPT}`
+    ? `${PARTNER_BASE_IDENTITY}\n\n${CREATOR_DM_PROMPT}`
     : `${SYSTEM_PROMPT}\n\n${NON_CREATOR_PROMPT}`;
   const reactionNote = options.creatorDm
     ? options.allowReactionOnly
@@ -476,7 +476,7 @@ export async function generateCreatorCheckin(
       ? PROACTIVE_FOLLOWUP_RULES
       : PROACTIVE_CHECKIN_RULES;
   const sections = [
-    `${MASYA_BASE_IDENTITY}\n\n${CREATOR_DM_PROMPT}`,
+    `${PARTNER_BASE_IDENTITY}\n\n${CREATOR_DM_PROMPT}`,
     rules,
     request.memoryNote,
     request.moodNote,

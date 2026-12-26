@@ -22,7 +22,7 @@ import {
 import { buildMoodPrompt, getCurrentMood, type MoodId } from '../../ai/mood.js';
 import {
   buildSchedulePrompt,
-  getMasyaDayContext,
+  getPartnerDayContext,
   getScheduleDelayMs,
   getSleepDeferAt,
   isUrgentOrSeriousText,
@@ -271,7 +271,7 @@ function queueCreatorDmMessage(
   const now = Date.now();
   const isFirstInQueue = creatorBurst.length === 0 && creatorScheduleReadyAt === 0;
   const urgent = isUrgentOrSeriousText(text);
-  const dayContext = getMasyaDayContext(now);
+  const dayContext = getPartnerDayContext(now);
 
   // Urgent DMs pull forward any messages deferred while sleeping.
   if (urgent && hasPendingSleepReply()) {
@@ -358,7 +358,7 @@ async function deliverPendingSleepReply(
   });
   const scheduleNote = isUrgentOrSeriousText(combinedText)
     ? undefined
-    : buildSchedulePrompt(getMasyaDayContext());
+    : buildSchedulePrompt(getPartnerDayContext());
 
   const creator = await client.users.fetch(config.creatorUserId);
   const channel = await creator.createDM();
@@ -487,7 +487,7 @@ async function flushCreatorBurst(): Promise<void> {
         });
         const scheduleNote = isUrgentOrSeriousText(combinedText)
           ? undefined
-          : buildSchedulePrompt(getMasyaDayContext());
+          : buildSchedulePrompt(getPartnerDayContext());
         const allowReactionOnly = canAllowReactionOnly(
           combinedText,
           prompt,
