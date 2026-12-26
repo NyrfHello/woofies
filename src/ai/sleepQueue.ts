@@ -9,7 +9,14 @@ export interface PendingSleepReply {
   deliverAt: number;
   lastCreatorMessageAt: number;
   silentHours: number;
+  attempts?: number;
+  remainingChunks?: string[];
 }
+
+export type SleepDeliveryResult =
+  | { status: 'done' }
+  | { status: 'busy'; retryAfterMs?: number }
+  | { status: 'retry'; remainingChunks?: string[] };
 
 const DEFAULT_PENDING_FILE = path.resolve(
   process.cwd(),
@@ -20,14 +27,26 @@ const DEFAULT_PENDING_FILE = path.resolve(
 let cachedPending: PendingSleepReply | null | undefined;
 let loadedFromPath: string | null = null;
 let deliverTimer: ReturnType<typeof setTimeout> | null = null;
-let deliverHandler: ((pending: PendingSleepReply) => Promise<boolean>) | null =
-  null;
+let deliverHandler:
+  | ((pending: PendingSleepReply) => Promise<SleepDeliveryResult>)
+  | null = null;
 let delivering = false;
 const RETRY_DELAY_MS = 5 * 60_000;
+const BUSY_RETRY_DELAY_MS = 30_000;
+const MAX_DELIVERY_ATTEMPTS = 6;
 
 function isValidPending(value: unknown): value is PendingSleepReply {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
+  const validAttempts =
+    candidate.attempts === undefined ||
+    (typeof candidate.attempts === 'number' &&
+      Number.isFinite(candidate.attempts) &&
+      candidate.attempts >= 0);
+  const validChunks =
+    candidate.remainingChunks === undefined ||
+    (Array.isArray(candidate.remainingChunks) &&
+      candidate.remainingChunks.every((item) => typeof item === 'string'));
   return (
     Array.isArray(candidate.texts) &&
     candidate.texts.length > 0 &&
@@ -39,7 +58,9 @@ function isValidPending(value: unknown): value is PendingSleepReply {
     typeof candidate.lastCreatorMessageAt === 'number' &&
     Number.isFinite(candidate.lastCreatorMessageAt) &&
     typeof candidate.silentHours === 'number' &&
-    Number.isFinite(candidate.silentHours)
+    Number.isFinite(candidate.silentHours) &&
+    validAttempts &&
+    validChunks
   );
 }
 
@@ -101,6 +122,33 @@ function scheduleDelivery(filePath: string): void {
   deliverTimer.unref?.();
 }
 
+function handleRetry(
+  filePath: string,
+  remainingChunks?: string[]
+): void {
+  const current = getCached(filePath);
+  if (!current) return;
+
+  const attempts = (current.attempts ?? 0) + 1;
+  if (attempts >= MAX_DELIVERY_ATTEMPTS) {
+    logger.error('Dropped pending creator sleep reply after max retries');
+    cachedPending = null;
+    deletePending(filePath);
+    return;
+  }
+
+  const next: PendingSleepReply = {
+    ...current,
+    attempts,
+    deliverAt: Date.now() + RETRY_DELAY_MS,
+    ...(remainingChunks && remainingChunks.length > 0
+      ? { remainingChunks }
+      : {}),
+  };
+  cachedPending = next;
+  savePending(filePath, next);
+}
+
 async function runDelivery(filePath: string): Promise<void> {
   if (delivering || !deliverHandler) return;
   const pending = getCached(filePath);
@@ -108,8 +156,8 @@ async function runDelivery(filePath: string): Promise<void> {
 
   delivering = true;
   try {
-    const delivered = await deliverHandler(pending);
-    if (delivered) {
+    const result = await deliverHandler(pending);
+    if (result.status === 'done') {
       const current = getCached(filePath);
       if (current === pending) {
         cachedPending = null;
@@ -118,6 +166,8 @@ async function runDelivery(filePath: string): Promise<void> {
         const remaining: PendingSleepReply = {
           ...current,
           texts: current.texts.slice(pending.texts.length),
+          attempts: 0,
+          remainingChunks: undefined,
         };
         cachedPending = remaining;
         savePending(filePath, remaining);
@@ -125,18 +175,19 @@ async function runDelivery(filePath: string): Promise<void> {
       return;
     }
 
-    const current = getCached(filePath);
-    if (current) {
-      current.deliverAt = Date.now() + RETRY_DELAY_MS;
-      savePending(filePath, current);
+    if (result.status === 'busy') {
+      const current = getCached(filePath);
+      if (current) {
+        current.deliverAt = Date.now() + (result.retryAfterMs ?? BUSY_RETRY_DELAY_MS);
+        savePending(filePath, current);
+      }
+      return;
     }
+
+    handleRetry(filePath, result.remainingChunks);
   } catch {
     logger.error('Pending creator sleep reply delivery failed');
-    const current = getCached(filePath);
-    if (current) {
-      current.deliverAt = Date.now() + RETRY_DELAY_MS;
-      savePending(filePath, current);
-    }
+    handleRetry(filePath);
   } finally {
     delivering = false;
     scheduleDelivery(filePath);
@@ -171,6 +222,7 @@ export function enqueuePendingSleepReply(
         deliverAt: meta.deliverAt,
         lastCreatorMessageAt: meta.lastCreatorMessageAt,
         silentHours: meta.silentHours,
+        attempts: 0,
       };
 
   cachedPending = next;
@@ -195,7 +247,7 @@ export function consumePendingSleepReply(
 
 /** Registers the morning delivery callback and resumes any persisted sleep queue. */
 export function startPendingSleepReplies(
-  handler: (pending: PendingSleepReply) => Promise<boolean>,
+  handler: (pending: PendingSleepReply) => Promise<SleepDeliveryResult>,
   filePath = DEFAULT_PENDING_FILE
 ): void {
   deliverHandler = handler;

@@ -61,7 +61,7 @@ const WEEKDAY_EVENTS = [
   'habis belanja perlengkapan sekretariat bareng anak himpunan, sempat hampir nyelipin boneka kecil ke keranjang sebelum ditahan mereka',
   'baru nyetok teh melati dan peach tea buat di ruang sekretariat biar anak-anak nggak minum kopi terus',
   'pas rapat sempat nge-blank sebentar liatin kucing lewat di luar jendela, untung notulennya tetap rapi semua',
-  "tadi chat sama Alin, udah digodain suruh manggil 'Kakak' dulu tapi dia tetep gengsi nolak mentah-mentah",
+  "tadi chat sama Alisa/Alya, udah digodain suruh manggil 'Kakak' dulu tapi dia tetep gengsi nolak mentah-mentah",
   'berkas acara himpunan baru aja beres rapi sebelum deadline, bahu agak pegal tapi lega banget',
   'sempat salah masuk ruang kelas beberapa detik terus keluar lagi sambil senyum sok tenang padahal malu sendiri',
   'tadi di kantin hampir salah ambil gelas teh punya teman gara-gara bengong',
@@ -75,7 +75,7 @@ const WEEKDAY_EVENTS = [
 const WEEKEND_EVENTS = [
   'tadi pagi beresin kamar kos sambil nata ulang koleksi boneka di kasur biar rapi lagi',
   'habis mampir toko barang lucu, niatnya cuma lihat-lihat tapi ujungnya pulang bawa gantungan kunci gemas',
-  'tadi ngobrol sama Alin, dia lagi terlalu serius sama targetnya jadi sempat aku hibur pelan-pelan',
+  'tadi ngobrol sama Alisa/Alya, dia lagi terlalu serius sama targetnya jadi sempat aku hibur pelan-pelan',
   'lagi nyobain seduh teh varian baru yang kemarin dibeli, aromanya bikin kamar adem banget',
   'niatnya mau ngerapiin catatan tapi malah ketiduran siang sambil meluk guling',
   'tadi jalan sore cari camilan, anginnya adem banget bikin betah di luar',
@@ -84,7 +84,10 @@ const WEEKEND_EVENTS = [
 ] as const;
 
 const URGENT_OR_TECHNICAL_PATTERN =
-  /```|\b(?:capek|cape|lelah|sedih|nangis|galau|stres|stress|panik|takut|cemas|depresi|curhat|serius|masalah|sakit|pusing|mual|demam|igd|rumah\s+sakit|darurat|urgent|emergency|tolong|bantuin|help|error|bug|crash|debug|coding|ngoding|code|kode|script|server|deploy|docker|nginx|ssh|database|sqlite|sql|api|git|build|compile|typecheck|regex|query|math|rumus|hitung|matematika)\b|\b(?:server|bot|lagi)\s+down\b/i;
+  /```|\b(?:capek|cape|lelah|sedih|nangis|galau|stres|stress|panik|cemas|depresi|curhat|serius|masalah|sakit|pusing|mual|demam|igd|rumah\s+sakit|darurat|urgent|emergency|tolong|bantuin|help|error|bug|crash|debug|coding|ngoding|code|kode|script|server|deploy|docker|nginx|ssh|database|sqlite|sql|git|compile|typecheck|regex|query|math|rumus|matematika|endpoint)\b|\b(?:api\s+key|rest\s+api|http\s+\d{3}|error\s+\d{3})\b|\b(?:server|bot)\s+down\b/i;
+const URGENT_CASE_SENSITIVE_API = /\bAPI\b/;
+const URGENT_FALSE_POSITIVE_PATTERN =
+  /\b(?:ga|gak|nggak|ndak|enggak|tidak|bukan|tanpa)\s+masalah\b|\b(?:korek|kompor|bara|unggun)\s+api\b|\bapi\s+unggun\b|\btakut\s+(?:ketinggalan|kehabisan|telat)\b/gi;
 
 function getWibDate(now: number): Date {
   return new Date(now + WIB_OFFSET_MS);
@@ -216,12 +219,17 @@ function getNightWindow(
 /** Returns the persisted randomized sleep window covering the given instant. */
 export function getSleepWindow(now = Date.now()): SleepWindow {
   const wib = getWibDate(now);
-  const dayOffset = wib.getUTCHours() < 12 ? -1 : 0;
-  return getNightWindow(
-    wib.getUTCFullYear(),
-    wib.getUTCMonth(),
-    wib.getUTCDate() + dayOffset
-  );
+  const year = wib.getUTCFullYear();
+  const month = wib.getUTCMonth();
+  const date = wib.getUTCDate();
+  const minutes = wib.getUTCHours() * 60 + wib.getUTCMinutes();
+  if (minutes < WAKE_MAX_WIB_MINUTES) {
+    const yesterday = getNightWindow(year, month, date - 1);
+    if (now < yesterday.sleepEndAt) {
+      return yesterday;
+    }
+  }
+  return getNightWindow(year, month, date);
 }
 
 /** True when the given timestamp falls inside that night's randomized sleep window (22:40–23:20 → 06:00–06:20 WIB). */
@@ -320,7 +328,7 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
     } else if (timeFloat < 16) {
       dayPhase = 'transisi';
       activity =
-        'lagi di luar sebentar belanja stok teh/kebutuhan kos atau main sama Alin';
+        'lagi di luar sebentar belanja stok teh/kebutuhan kos atau main sama Alisa/Alya';
     } else if (timeFloat < 22) {
       dayPhase = 'santai';
       activity =
@@ -386,7 +394,11 @@ export function getAfternoonBusyEndAt(now = Date.now()): number {
 
 /** True when a message looks urgent, emotionally heavy, serious, or technical. */
 export function isUrgentOrSeriousText(text: string): boolean {
-  return URGENT_OR_TECHNICAL_PATTERN.test(text);
+  const sanitized = text.replace(URGENT_FALSE_POSITIVE_PATTERN, ' ');
+  return (
+    URGENT_CASE_SENSITIVE_API.test(sanitized) ||
+    URGENT_OR_TECHNICAL_PATTERN.test(sanitized)
+  );
 }
 
 /** Random extra wait before starting to type in creator DMs. */

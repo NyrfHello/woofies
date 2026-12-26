@@ -40,7 +40,8 @@ function toMessage(row: Record<string, unknown>): MemoryMessage {
 
 /** Builds a safe FTS5 query from plain text keywords. */
 function buildSearchMatch(value: string): string | null {
-  const tokens = value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const cleaned = value.replace(/\[(?:link|mention) removed\]/gi, ' ');
+  const tokens = cleaned.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const keywords: string[] = [];
 
   for (const token of tokens) {

@@ -1,4 +1,5 @@
 import { config, type AiProviderName } from '../config.js';
+import { logger } from '../utils/logger.js';
 import { PARTNER_BASE_IDENTITY, SYSTEM_PROMPT } from './personality.js';
 import { ALLOWED_REACTION_EMOJIS } from './response.js';
 
@@ -83,7 +84,10 @@ async function requestJson(
 }
 
 /** True when the next credential or attempt could succeed. */
-function isRetryableError(error: unknown): boolean {
+function isRetryableError(
+  error: unknown,
+  canRotateCredentials: boolean
+): boolean {
   if (!(error instanceof AiError)) {
     return true;
   }
@@ -96,11 +100,11 @@ function isRetryableError(error: unknown): boolean {
     return true;
   }
 
-  return (
-    isRetryableStatus(error.status) ||
-    error.status === 401 ||
-    error.status === 403
-  );
+  if (error.status === 401 || error.status === 403) {
+    return canRotateCredentials;
+  }
+
+  return isRetryableStatus(error.status);
 }
 
 /** Calls Gemini's generateContent endpoint. */
@@ -143,6 +147,10 @@ async function callGemini(
 
   if (json?.promptFeedback?.blockReason) {
     throw new AiError('AI provider blocked the response', undefined, false);
+  }
+
+  if (json?.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
+    logger.error('Gemini reply truncated by MAX_TOKENS');
   }
 
   const parts = json?.candidates?.[0]?.content?.parts;
@@ -238,7 +246,7 @@ async function callProvider(
     } catch (error) {
       lastError = error;
 
-      if (attempt < MAX_ATTEMPTS && isRetryableError(error)) {
+      if (attempt < MAX_ATTEMPTS && isRetryableError(error, credentials.length > 1)) {
         await sleep(RETRY_DELAY_MS);
         continue;
       }
@@ -372,7 +380,7 @@ const LOVE_YOU_PHRASE_PATTERN =
   /\b(?:i\s+)?love\s+you(?:\s+(?:too|more|so\s+much))?\b/gi;
 
 const PARTNER_NICK_PATTERN =
-  /\b(?:bae|beb|sayang|sayangku|love|baby|darling|honey|cinta)\b/gi;
+  /\b(?:my\s+love|bae+|beb+|sayang+|sayangku|baby+|darling+|honey+|cinta+)\b/gi;
 
 function countPartnerNicks(text: string): number {
   const withoutLoveYou = text.replace(LOVE_YOU_PHRASE_PATTERN, '');
@@ -417,11 +425,10 @@ function buildReactionOnlyPrompt(): string {
 }
 
 function buildReactionHistoryNote(messages: ChatMessage[]): string | null {
-  const hasReaction = messages.some(
-    (message) =>
-      message.role === 'assistant' &&
-      /^\[react(?:ed)?:/i.test(message.content.trim())
-  );
+  const hasReaction = messages
+    .filter((message) => message.role === 'assistant')
+    .slice(-3)
+    .some((message) => /^\[react(?:ed)?:/i.test(message.content.trim()));
   if (!hasReaction) {
     return null;
   }

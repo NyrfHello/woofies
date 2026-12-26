@@ -71,13 +71,40 @@ function splitOnBalancedComma(text: string): string[] {
   ];
 }
 
+/** Truncates without splitting a UTF-16 surrogate pair or leaving an unclosed code fence. */
+function truncateSafely(value: string, maxChars: number): string {
+  const limit = Math.max(0, maxChars);
+  if (value.length <= limit) return value;
+
+  let end = limit;
+  if (end > 0) {
+    const code = value.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      end -= 1;
+    }
+  }
+
+  let result = value.slice(0, end).trimEnd();
+  const fenceCount = (result.match(/```/g) ?? []).length;
+  if (fenceCount % 2 === 1) {
+    const closing = '\n```';
+    if (result.length + closing.length > limit) {
+      result = truncateSafely(result, Math.max(0, limit - closing.length));
+    }
+    result = `${result}${closing}`;
+  }
+  return result;
+}
+
 /** Cleans provider output and makes up to four natural Discord message bubbles. */
 export function splitReply(value: string, maxChars: number): string[] {
-  const text = value
-    .replace(/@(everyone|here)/gi, '@\u200b$1')
-    .replace(/<@!?\d+>|<@&\d+>/g, '[mention removed]')
-    .trim()
-    .slice(0, maxChars);
+  const text = truncateSafely(
+    value
+      .replace(/@(everyone|here)/gi, '@\u200b$1')
+      .replace(/<@!?\d+>|<@&\d+>/g, '[mention removed]')
+      .trim(),
+    maxChars
+  );
 
   if (!text) return [];
 
@@ -197,6 +224,10 @@ export function stretchEndingLetter(value: string): string {
   }
 
   const [, prefix, word, punct] = wordMatch;
+  // Preserve uppercase acronyms like "WIB", "DNS", or "PDF".
+  if (word === word.toUpperCase()) {
+    return value;
+  }
   const lastChar = word[word.length - 1];
   const prevChar = word[word.length - 2];
   if (

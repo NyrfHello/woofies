@@ -47,7 +47,7 @@ const MOOD_PROMPTS: Record<MoodId, string> = {
 const VALID_MOODS = new Set<string>(Object.keys(MOOD_PROMPTS));
 
 const SOFTEN_PATTERN =
-  /\b(maaf|sorry|sori|love you|luv u|kangen|miss you|jangan ngambek)\b/i;
+  /\b(maaf(?:in|kan)?|sorry|sori|love you|luv\s*(?:u|you)|kangen|miss\s*(?:u|you)|jangan ngambek)\b/i;
 
 const HOUR_MS = 60 * 60 * 1000;
 
