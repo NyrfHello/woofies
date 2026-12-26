@@ -251,7 +251,7 @@ export function getSleepDeferAt(now = Date.now()): number {
   );
 }
 
-/** Rolls whether Masya sleeps through a non-urgent DM during sleep hours (70%). */
+/** Rolls whether Masha sleeps through a non-urgent DM during sleep hours (70%). */
 export function shouldIgnoreWhileSleeping(): boolean {
   return Math.random() < SLEEP_IGNORE_CHANCE;
 }
@@ -291,7 +291,7 @@ export function getCurrentSchedule(now = Date.now()): ScheduleState {
   return isBusyHour ? 'busy' : 'free';
 }
 
-/** Returns Masya's WIB schedule, day phase, activity, and deterministic daily event. */
+/** Returns Masha's WIB schedule, day phase, activity, and deterministic daily event. */
 export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
   const wib = getWibDate(now);
   const year = wib.getUTCFullYear();
@@ -406,10 +406,10 @@ export function getScheduleDelayMs(schedule: ScheduleState): number {
   return 0;
 }
 
-/** System-prompt block describing Masya's day, activity, and rhythm (creator DM only). */
+/** System-prompt block describing Masha's day, activity, and rhythm (creator DM only). */
 export function buildSchedulePrompt(context: PartnerDayContext): string {
   const lines = [
-    `[Hari Masya — ${context.dayName}, ${context.timeWib}]`,
+    `[Hari Masha — ${context.dayName}, ${context.timeWib}]`,
     `- Status: ${context.dayPhase} (${context.activity}).`,
     `- Kejadian hari ini: ${context.dailyEvent}.`,
     '- Sebutkan aktivitas/kejadian hari ini cuma kalau pas atau ditanya. Jangan bilang "sesuai jadwalku".',

@@ -15,7 +15,7 @@ const PHASE_STATUS_MAP: Record<DayPhase, PresenceStatusData> = {
 
 let syncTimer: ReturnType<typeof setInterval> | null = null;
 
-/** Returns the presence dot status matching Masya's current WIB schedule. */
+/** Returns the presence dot status matching Masha's current WIB schedule. */
 export function getScheduledPresenceStatus(
   now = Date.now()
 ): PresenceStatusData {
