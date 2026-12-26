@@ -52,9 +52,14 @@ import {
 import {
   ALLOWED_REACTION_EMOJIS,
   getCreatorDmTypingDelayMs,
+  getCreatorReplyDelayMs,
+  getInterBubblePauseMs,
   getReactionDelayMs,
   getReplyDelayMs,
+  getResumeTypingDelayMs,
+  getTypingStopPauseMs,
   parseReactionReply,
+  shouldPauseWhileTyping,
   splitReply,
   stretchEndingLetter,
   stretchInlineShortWords,
@@ -600,10 +605,14 @@ async function deliverPendingSleepReply(
 
     const creator = await client.users.fetch(config.creatorUserId);
     const channel = await creator.createDM();
-    for (const chunk of chunks) {
+    for (let index = 0; index < chunks.length; index += 1) {
+      const chunk = chunks[index];
+      if (index > 0) {
+        await wait(getInterBubblePauseMs());
+      }
       await channel.sendTyping();
       await waitWhileTyping(
-        getReplyDelayMs(chunk.length, config.ai.maxReplyChars),
+        getCreatorReplyDelayMs(chunk.length, config.ai.maxReplyChars),
         () => channel.sendTyping()
       );
       await channel.send({
@@ -740,8 +749,9 @@ async function flushCreatorBurst(): Promise<void> {
         }
       }
 
+      const isUrgent = isUrgentOrSeriousText(combinedText);
       const ready = await waitForCreatorQuietDelay(
-        getCreatorDmTypingDelayMs(),
+        getCreatorDmTypingDelayMs(isUrgent),
         version
       );
       if (!ready) {
@@ -771,7 +781,7 @@ async function flushCreatorBurst(): Promise<void> {
           lastUserMessage: combinedText,
           silentHours: batch[0].silentHours,
         });
-        const scheduleNote = isUrgentOrSeriousText(combinedText)
+        const scheduleNote = isUrgent
           ? undefined
           : buildSchedulePrompt(getPartnerDayContext());
 
@@ -802,23 +812,40 @@ async function flushCreatorBurst(): Promise<void> {
 
         const chunks = splitReply(parsed.text, config.ai.maxReplyChars);
         if (!chunks.length) throw new Error('Empty AI response');
-        if (!isUrgentOrSeriousText(combinedText)) {
+        if (!isUrgent) {
           stretchCreatorBubbles(chunks);
         }
 
         const sentChunks: string[] = [];
         let aborted = false;
+        const isCancelled = (): boolean => creatorMessageVersion !== version;
         for (let index = 0; index < chunks.length; index += 1) {
-          if (!(await waitForCreatorQuietDelay(0, version))) {
+          const prePauseMs = index > 0 ? getInterBubblePauseMs() : 0;
+          if (!(await waitForCreatorQuietDelay(prePauseMs, version))) {
             aborted = true;
             break;
           }
           await channel.sendTyping();
-          await waitWhileTyping(
-            getReplyDelayMs(chunks[index].length, config.ai.maxReplyChars),
-            () => channel.sendTyping()
-          );
-          if (creatorMessageVersion !== version) {
+          if (index === 0 && shouldPauseWhileTyping(chunks[index].length, isUrgent)) {
+            // Stop refreshing typing long enough (~11.5–14s) for Discord's ~10s indicator to fade out.
+            if (!(await waitForCreatorQuietDelay(getTypingStopPauseMs(), version))) {
+              aborted = true;
+              break;
+            }
+            await channel.sendTyping();
+            await waitWhileTyping(
+              getResumeTypingDelayMs(chunks[index].length, config.ai.maxReplyChars),
+              () => channel.sendTyping(),
+              isCancelled
+            );
+          } else {
+            await waitWhileTyping(
+              getCreatorReplyDelayMs(chunks[index].length, config.ai.maxReplyChars),
+              () => channel.sendTyping(),
+              isCancelled
+            );
+          }
+          if (isCancelled()) {
             aborted = true;
             break;
           }

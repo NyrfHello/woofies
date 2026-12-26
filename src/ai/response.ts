@@ -314,9 +314,15 @@ export function getReactionDelayMs(): number {
   return 800 + Math.floor(Math.random() * 1_701);
 }
 
-/** Random 2.5–7 second pause before Woofies starts typing in the creator's DM. */
-export function getCreatorDmTypingDelayMs(): number {
-  return 2_500 + Math.floor(Math.random() * 4_501);
+/**
+ * Random pause before Masha starts typing in the creator's DM:
+ * 4–12s for normal chats, 1–2.5s for urgent/serious/technical messages.
+ */
+export function getCreatorDmTypingDelayMs(isUrgent = false): number {
+  if (isUrgent) {
+    return 1_000 + Math.floor(Math.random() * 1_501);
+  }
+  return 4_000 + Math.floor(Math.random() * 8_001);
 }
 
 /** Waits a set time before starting to type. */
@@ -324,7 +330,7 @@ export function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Maps response length to a natural 1.2–12 second typing delay. */
+/** Maps response length to a natural 1.2–12 second typing delay (public/non-creator). */
 export function getReplyDelayMs(textLength: number, maxChars: number): number {
   const safeLength = Math.min(Math.max(textLength, 0), Math.max(maxChars, 1));
   const msPerChar = 55 + Math.random() * 30;
@@ -332,17 +338,65 @@ export function getReplyDelayMs(textLength: number, maxChars: number): number {
   return Math.min(Math.max(rawDelay, 1_200), 12_000);
 }
 
+/** Maps response length to a slower, more reflective 2–16 second typing delay for creator DMs. */
+export function getCreatorReplyDelayMs(textLength: number, maxChars: number): number {
+  const safeLength = Math.min(Math.max(textLength, 0), Math.max(maxChars, 1));
+  const msPerChar = 85 + Math.random() * 45;
+  const rawDelay = 1_200 + Math.round(safeLength * msPerChar);
+  return Math.min(Math.max(rawDelay, 2_000), 16_000);
+}
+
+/** Brief pause (0.8–2.2s) before starting to type a follow-up bubble in creator DMs. */
+export function getInterBubblePauseMs(): number {
+  return 800 + Math.floor(Math.random() * 1_401);
+}
+
+/**
+ * Picks whether to simulate typing -> stopping -> typing again in creator DMs.
+ * Skips urgent/technical and super short replies (<15 chars).
+ */
+export function shouldPauseWhileTyping(textLength: number, isUrgent: boolean): boolean {
+  if (isUrgent || textLength < 15) {
+    return false;
+  }
+  const chance = textLength < 35 ? 0.25 : 0.45;
+  return Math.random() < chance;
+}
+
+/**
+ * Pause without refreshing Discord's ~10s typing indicator (11.5–14s) so the
+ * indicator visibly fades out for ~1.5–4s before typing resumes.
+ */
+export function getTypingStopPauseMs(): number {
+  return 11_500 + Math.floor(Math.random() * 2_501);
+}
+
+/** Second typing burst (2.5–7s) after pausing mid-thought in creator DMs. */
+export function getResumeTypingDelayMs(textLength: number, maxChars: number): number {
+  const safeLength = Math.min(Math.max(textLength, 0), Math.max(maxChars, 1));
+  const rawDelay = 2_500 + Math.round(Math.min(safeLength, 90) * (30 + Math.random() * 20));
+  return Math.min(Math.max(rawDelay, 2_500), 7_000);
+}
+
 /** Waits for the composing delay and refreshes Discord's typing indicator. */
 export async function waitWhileTyping(
   delayMs: number,
-  sendTyping: () => Promise<unknown>
+  sendTyping: () => Promise<unknown>,
+  shouldCancel?: () => boolean
 ): Promise<void> {
   let remaining = delayMs;
+  let untilRefresh = 8_000;
+  const pollStep = shouldCancel ? 250 : 8_000;
+
   while (remaining > 0) {
-    const step = Math.min(remaining, 8_000);
+    if (shouldCancel?.()) return;
+    const step = Math.min(remaining, untilRefresh, pollStep);
     await wait(step);
     remaining -= step;
-    if (remaining > 0) {
+    untilRefresh -= step;
+    if (shouldCancel?.()) return;
+    if (remaining > 0 && untilRefresh <= 0) {
+      untilRefresh = 8_000;
       try {
         await sendTyping();
       } catch {
