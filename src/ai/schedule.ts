@@ -30,8 +30,12 @@ const WAKE_MIN_WIB_MINUTES = 6 * 60; // 06:00 WIB
 const WAKE_MAX_WIB_MINUTES = 6 * 60 + 20; // 06:20 WIB
 const BUSY_DELAY_MIN_MS = 1 * MINUTE_MS;
 const BUSY_DELAY_MAX_MS = 5 * MINUTE_MS;
+const ACTIVE_BUSY_DELAY_MIN_MS = 15_000;
+const ACTIVE_BUSY_DELAY_MAX_MS = 60_000;
 const SLEEP_DELAY_MIN_MS = 2 * MINUTE_MS;
 const SLEEP_DELAY_MAX_MS = 8 * MINUTE_MS;
+const ACTIVE_SLEEP_DELAY_MIN_MS = 30_000;
+const ACTIVE_SLEEP_DELAY_MAX_MS = 120_000;
 const SLEEP_DEFER_JITTER_MS = 10 * MINUTE_MS;
 const MAX_STORED_NIGHTS = 10;
 
@@ -401,19 +405,20 @@ export function isUrgentOrSeriousText(text: string): boolean {
   );
 }
 
-/** Random extra wait before starting to type in creator DMs. */
-export function getScheduleDelayMs(schedule: ScheduleState): number {
+/** Random extra wait before starting to type in creator DMs (shorter during active chat). */
+export function getScheduleDelayMs(
+  schedule: ScheduleState,
+  isActiveChat = false
+): number {
   if (schedule === 'busy') {
-    return (
-      BUSY_DELAY_MIN_MS +
-      Math.floor(Math.random() * (BUSY_DELAY_MAX_MS - BUSY_DELAY_MIN_MS + 1))
-    );
+    const min = isActiveChat ? ACTIVE_BUSY_DELAY_MIN_MS : BUSY_DELAY_MIN_MS;
+    const max = isActiveChat ? ACTIVE_BUSY_DELAY_MAX_MS : BUSY_DELAY_MAX_MS;
+    return min + Math.floor(Math.random() * (max - min + 1));
   }
   if (schedule === 'sleep') {
-    return (
-      SLEEP_DELAY_MIN_MS +
-      Math.floor(Math.random() * (SLEEP_DELAY_MAX_MS - SLEEP_DELAY_MIN_MS + 1))
-    );
+    const min = isActiveChat ? ACTIVE_SLEEP_DELAY_MIN_MS : SLEEP_DELAY_MIN_MS;
+    const max = isActiveChat ? ACTIVE_SLEEP_DELAY_MAX_MS : SLEEP_DELAY_MAX_MS;
+    return min + Math.floor(Math.random() * (max - min + 1));
   }
   return 0;
 }

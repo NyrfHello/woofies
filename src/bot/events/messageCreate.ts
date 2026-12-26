@@ -75,6 +75,7 @@ const MAX_ACTIVE_REQUESTS = 2;
 const REQUEST_LIMIT_MS = 60_000;
 const CREATOR_DM_QUIET_MS = 5_000;
 const CREATOR_DM_TYPING_HOLD_MS = 10_000;
+const ACTIVE_CHAT_WINDOW_MS = 5 * 60_000;
 const RECENT_REPLY_CLOSING_WINDOW_MS = 10 * 60_000;
 const TEXT_ONLY_RETRY_NOTE =
   'Balas dengan teks biasa saja kali ini. JANGAN gunakan tag [REACT:...], [reacted:...], atau emoji reaksi tunggal.';
@@ -410,6 +411,13 @@ function scheduleCreatorFlush(): void {
   creatorFlushTimer.unref?.();
 }
 
+function isActiveCreatorChat(now = Date.now()): boolean {
+  return (
+    lastCreatorBotReplyAt > 0 &&
+    now - lastCreatorBotReplyAt <= ACTIVE_CHAT_WINDOW_MS
+  );
+}
+
 function queueCreatorDmMessage(
   message: Message,
   text: string,
@@ -420,6 +428,7 @@ function queueCreatorDmMessage(
   const now = Date.now();
   const isFirstInQueue = creatorBurst.length === 0 && creatorScheduleReadyAt === 0;
   const urgent = isUrgentOrSeriousText(text);
+  const activeChat = isActiveCreatorChat(now);
   const dayContext = getPartnerDayContext(now);
 
   // Urgent DMs pull forward any messages deferred while sleeping (unless sending already started).
@@ -479,7 +488,7 @@ function queueCreatorDmMessage(
       });
       return;
     }
-    if (isFirstInQueue && shouldIgnoreWhileSleeping()) {
+    if (isFirstInQueue && !activeChat && shouldIgnoreWhileSleeping()) {
       enqueuePendingSleepReply(text, {
         deliverAt: getSleepDeferAt(now),
         lastCreatorMessageAt,
@@ -500,7 +509,7 @@ function queueCreatorDmMessage(
     // Urgent/serious/technical messages bypass busy and sleep delays right away.
     creatorScheduleReadyAt = now;
   } else if (isFirstInQueue) {
-    creatorScheduleReadyAt = now + getScheduleDelayMs(dayContext.schedule);
+    creatorScheduleReadyAt = now + getScheduleDelayMs(dayContext.schedule, activeChat);
   }
 
   if (!creatorFlushing) scheduleCreatorFlush();
@@ -750,8 +759,9 @@ async function flushCreatorBurst(): Promise<void> {
       }
 
       const isUrgent = isUrgentOrSeriousText(combinedText);
+      const activeChat = isActiveCreatorChat();
       const ready = await waitForCreatorQuietDelay(
-        getCreatorDmTypingDelayMs(isUrgent),
+        getCreatorDmTypingDelayMs(isUrgent, activeChat),
         version
       );
       if (!ready) {
@@ -826,7 +836,10 @@ async function flushCreatorBurst(): Promise<void> {
             break;
           }
           await channel.sendTyping();
-          if (index === 0 && shouldPauseWhileTyping(chunks[index].length, isUrgent)) {
+          if (
+            index === 0 &&
+            shouldPauseWhileTyping(chunks[index].length, isUrgent, activeChat)
+          ) {
             // Stop refreshing typing long enough (~11.5–14s) for Discord's ~10s indicator to fade out.
             if (!(await waitForCreatorQuietDelay(getTypingStopPauseMs(), version))) {
               aborted = true;

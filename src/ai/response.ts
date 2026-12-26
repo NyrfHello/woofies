@@ -316,11 +316,18 @@ export function getReactionDelayMs(): number {
 
 /**
  * Random pause before Masha starts typing in the creator's DM:
- * 4–12s for normal chats, 1–2.5s for urgent/serious/technical messages.
+ * 4–12s for normal chats, 1–3.5s during active back-and-forth chat,
+ * 1–2.5s for urgent/serious/technical messages.
  */
-export function getCreatorDmTypingDelayMs(isUrgent = false): number {
+export function getCreatorDmTypingDelayMs(
+  isUrgent = false,
+  isActiveChat = false
+): number {
   if (isUrgent) {
     return 1_000 + Math.floor(Math.random() * 1_501);
+  }
+  if (isActiveChat) {
+    return 1_000 + Math.floor(Math.random() * 2_501);
   }
   return 4_000 + Math.floor(Math.random() * 8_001);
 }
@@ -353,10 +360,21 @@ export function getInterBubblePauseMs(): number {
 
 /**
  * Picks whether to simulate typing -> stopping -> typing again in creator DMs.
- * Skips urgent/technical and super short replies (<15 chars).
+ * Skips urgent/technical and super short replies (<15 chars), and slows down
+ * less frequently during active back-and-forth chat (15% only for >=45 chars).
  */
-export function shouldPauseWhileTyping(textLength: number, isUrgent: boolean): boolean {
-  if (isUrgent || textLength < 15) {
+export function shouldPauseWhileTyping(
+  textLength: number,
+  isUrgent: boolean,
+  isActiveChat = false
+): boolean {
+  if (isUrgent) {
+    return false;
+  }
+  if (isActiveChat) {
+    return textLength >= 45 && Math.random() < 0.15;
+  }
+  if (textLength < 15) {
     return false;
   }
   const chance = textLength < 35 ? 0.25 : 0.45;
