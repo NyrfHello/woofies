@@ -192,11 +192,15 @@ export function parseReactionReply(value: string): ParsedReactionReply {
 const TRAILING_EMOTICON_PATTERN =
   /\s+(?:[:;][)(pPdDoO3><|/\\]+|[>^<;=][wWoO_.-][><;=^]|[:;=]-?[)(pPdDoO]+|[^\p{L}\p{N}\s]+)$/u;
 const STRETCH_EXCLUDED_ENDINGS = /[qvxzj]$/i;
+const STRETCH_SHORT_WORDS = new Set(['ya', 'hi', 'oh', 'eh', 'ok', 'no', 'ga']);
+const INLINE_SHORT_STRETCH_PATTERN = /\b(ya|hi|eh|ok|no|ga|oh\s+iya)\b/gi;
 
 /**
- * Adds one extra copy of the final letter on casual text endings
- * (e.g. "good morning" -> "good morningg", "kangen :>" -> "kangenn :>").
- * Skips code blocks, URLs, lists, already-doubled endings, and short words.
+ * Adds one extra copy of the final letter on casual text endings and whitelisted
+ * short response words (e.g. "good morning" -> "good morningg",
+ * "ya aku kurang tau" -> "yaa aku kurang tauu", "oh ya" -> "oh yaa",
+ * "oh iya aku lupa" -> "oh iyaa aku lupaa", "kangen :>" -> "kangenn :>").
+ * Skips code blocks, URLs, lists, already-doubled endings, uppercase acronyms, and unlisted short words.
  */
 export function stretchEndingLetter(value: string): string {
   const trimmed = value.trim();
@@ -209,7 +213,14 @@ export function stretchEndingLetter(value: string): string {
     return value;
   }
 
-  let core = trimmed;
+  const base = trimmed.replace(
+    INLINE_SHORT_STRETCH_PATTERN,
+    (match) =>
+      match === match.toUpperCase()
+        ? match
+        : `${match}${match[match.length - 1]}`
+  );
+  let core = base;
   let trailing = '';
   while (true) {
     const match = TRAILING_EMOTICON_PATTERN.exec(core);
@@ -218,15 +229,18 @@ export function stretchEndingLetter(value: string): string {
     core = core.slice(0, match.index);
   }
 
-  const wordMatch = /(^|\s)([a-zA-Z]{3,})([^\p{L}\p{N}]*)$/u.exec(core);
+  const wordMatch = /(^|\s)([a-zA-Z]{2,})([^\p{L}\p{N}]*)$/u.exec(core);
   if (!wordMatch) {
-    return value;
+    return base;
   }
 
   const [, prefix, word, punct] = wordMatch;
+  if (word.length === 2 && !STRETCH_SHORT_WORDS.has(word.toLowerCase())) {
+    return base;
+  }
   // Preserve uppercase acronyms like "WIB", "DNS", or "PDF".
   if (word === word.toUpperCase()) {
-    return value;
+    return base;
   }
   const lastChar = word[word.length - 1];
   const prevChar = word[word.length - 2];
@@ -234,7 +248,7 @@ export function stretchEndingLetter(value: string): string {
     lastChar.toLowerCase() === prevChar.toLowerCase() ||
     STRETCH_EXCLUDED_ENDINGS.test(lastChar)
   ) {
-    return value;
+    return base;
   }
 
   const stretched = `${core.slice(0, wordMatch.index)}${prefix}${word}${lastChar}${punct}${trailing}`;
