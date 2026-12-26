@@ -87,7 +87,7 @@ const URGENT_OR_TECHNICAL_PATTERN =
   /```|\b(?:capek|cape|lelah|sedih|nangis|galau|stres|stress|panik|cemas|depresi|curhat|serius|masalah|sakit|pusing|mual|demam|igd|rumah\s+sakit|darurat|urgent|emergency|tolong|bantuin|help|error|bug|crash|debug|coding|ngoding|code|kode|script|server|deploy|docker|nginx|ssh|database|sqlite|sql|git|compile|typecheck|regex|query|math|rumus|matematika|endpoint)\b|\b(?:api\s+key|rest\s+api|http\s+\d{3}|error\s+\d{3})\b|\b(?:server|bot)\s+down\b/i;
 const URGENT_CASE_SENSITIVE_API = /\bAPI\b/;
 const URGENT_FALSE_POSITIVE_PATTERN =
-  /\b(?:ga|gak|nggak|ndak|enggak|tidak|bukan|tanpa)\s+masalah\b|\b(?:korek|kompor|bara|unggun)\s+api\b|\bapi\s+unggun\b|\btakut\s+(?:ketinggalan|kehabisan|telat)\b/gi;
+  /\b(?:ga|gak|nggak|ndak|enggak|tidak|bukan|tanpa)\s+masalah\b|\b(?:ga|gak|nggak|ndak|enggak|tidak|bukan|udah\s+ga|udah\s+gak|udah\s+nggak)\s+(?:error|bug|crash|serius|stres|stress|panik|cemas|sakit|pusing|mual|demam|capek|cape|lelah|sedih)\b|\bkode\s+(?:promo|voucher|diskon|referral|pos|otp|unik|redeem)\b|\bdress\s+code\b|\bserius\s+(?:wkwk|haha|hehe|nih|banget\s+sih|bgt\s+sih)\b|\b(?:korek|kompor|bara|unggun)\s+api\b|\bapi\s+unggun\b|\btakut\s+(?:ketinggalan|kehabisan|telat)\b/gi;
 
 function getWibDate(now: number): Date {
   return new Date(now + WIB_OFFSET_MS);
@@ -434,7 +434,7 @@ export function buildSchedulePrompt(context: PartnerDayContext): string {
     );
   } else if (context.schedule === 'sleep') {
     lines.push(
-      '- Sekarang sudah jam tidur (tengah malam / dini hari), kamu kayak baru kebangun sebentar buat ngecek HP: balas setengah ngantuk dan super singkat (2–6 kata cukup), lembut dan hangat.',
+      '- Sekarang sudah jam tidur (sudah malam / dini hari), kamu kayak baru kebangun sebentar buat ngecek HP: balas setengah ngantuk dan super singkat (2–6 kata cukup), lembut dan hangat.',
       '- OVERRIDE: kalau dia lagi capek, sedih, curhat serius, darurat, atau nanya hal teknis (coding/server/math), langsung kesampingkan kondisi ngantuk ini dan balas dengan penuh/membantu.'
     );
   } else if (context.dayPhase === 'larut') {

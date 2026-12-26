@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { logger } from '../utils/logger.js';
 
 /** One saved message in the creator's persistent DM memory. */
 export interface MemoryMessage {
@@ -253,24 +254,45 @@ export class CreatorMemoryStore {
     return rows.map(toMessage).reverse();
   }
 
-  /** Searches older messages by keyword using the FTS5 index. */
-  search(query: string, limit: number): MemoryMessage[] {
+  /** Searches older messages by keyword using the FTS5 index, optionally hiding old assistant replies before cutoff. */
+  search(
+    query: string,
+    limit: number,
+    assistantCutoffAt = 0
+  ): MemoryMessage[] {
     const match = buildSearchMatch(query);
     if (!match) {
       return [];
     }
 
     const safeLimit = Math.min(Math.max(Math.floor(limit), 1), 50);
-    const rows = this.db
-      .prepare(
-        `SELECT m.id, m.role, m.content, m.created_at
-         FROM messages_fts
-         JOIN messages m ON m.id = messages_fts.rowid
-         WHERE messages_fts MATCH ?
-         ORDER BY bm25(messages_fts)
-         LIMIT ?`
-      )
-      .all(match, safeLimit);
+    const safeCutoff =
+      Number.isFinite(assistantCutoffAt) && assistantCutoffAt > 0
+        ? Math.floor(assistantCutoffAt)
+        : 0;
+    const rows =
+      safeCutoff > 0
+        ? this.db
+            .prepare(
+              `SELECT m.id, m.role, m.content, m.created_at
+               FROM messages_fts
+               JOIN messages m ON m.id = messages_fts.rowid
+               WHERE messages_fts MATCH ?
+                 AND (m.role = 'user' OR m.created_at > ?)
+               ORDER BY bm25(messages_fts)
+               LIMIT ?`
+            )
+            .all(match, safeCutoff, safeLimit)
+        : this.db
+            .prepare(
+              `SELECT m.id, m.role, m.content, m.created_at
+               FROM messages_fts
+               JOIN messages m ON m.id = messages_fts.rowid
+               WHERE messages_fts MATCH ?
+               ORDER BY bm25(messages_fts)
+               LIMIT ?`
+            )
+            .all(match, safeLimit);
 
     return rows.map(toMessage);
   }
@@ -418,7 +440,14 @@ export class CreatorMemoryStore {
       messageCount - MIN_KEEP_MESSAGES,
       Math.max(Math.ceil((total - targetBytes) / averageBytes), 100)
     );
+    const summarizedThroughId = this.getSummarizedThroughId();
 
+    const deleteSummarized = this.db.prepare(
+      `DELETE FROM messages
+       WHERE id IN (
+         SELECT id FROM messages WHERE id <= ? ORDER BY id ASC LIMIT ?
+       )`
+    );
     const deleteOldest = this.db.prepare(
       `DELETE FROM messages
        WHERE id IN (
@@ -427,14 +456,36 @@ export class CreatorMemoryStore {
     );
 
     let remaining = deleteCount;
-    while (remaining > 0) {
-      const batch = Math.min(remaining, 2000);
-      deleteOldest.run(batch);
-      remaining -= batch;
+    let deleted = 0;
+    if (summarizedThroughId > 0) {
+      while (remaining > 0) {
+        const batch = Math.min(remaining, 2000);
+        const result = deleteSummarized.run(summarizedThroughId, batch);
+        const changes = Number(result.changes ?? 0);
+        deleted += changes;
+        remaining -= changes;
+        if (changes < batch) break;
+      }
     }
 
-    this.db.exec('PRAGMA incremental_vacuum;');
-    this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    if (remaining > 0) {
+      logger.error(
+        'Creator memory cap exceeded before summarization caught up; evicting oldest unsummarized messages'
+      );
+      while (remaining > 0) {
+        const batch = Math.min(remaining, 2000);
+        const result = deleteOldest.run(batch);
+        const changes = Number(result.changes ?? 0);
+        deleted += changes;
+        remaining -= changes;
+        if (changes < batch) break;
+      }
+    }
+
+    if (deleted > 0) {
+      this.db.exec('PRAGMA incremental_vacuum;');
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    }
 
     // The estimate can be slightly low because of FTS/index overhead.
     total = this.getTotalSize();
@@ -443,7 +494,7 @@ export class CreatorMemoryStore {
         .prepare('SELECT COUNT(*) AS count FROM messages')
         .get();
       const afterCount = Number(afterRow?.count ?? 0);
-      const extra = Math.min(
+      let extra = Math.min(
         Math.max(afterCount - MIN_KEEP_MESSAGES, 0),
         Math.max(
           Math.ceil((total - targetBytes) / Math.max(averageBytes, 1)),
@@ -452,7 +503,16 @@ export class CreatorMemoryStore {
       );
 
       if (extra > 0) {
-        deleteOldest.run(extra);
+        if (summarizedThroughId > 0) {
+          const result = deleteSummarized.run(summarizedThroughId, extra);
+          extra -= Number(result.changes ?? 0);
+        }
+        if (extra > 0) {
+          logger.error(
+            'Creator memory cap still exceeded; evicting extra unsummarized messages'
+          );
+          deleteOldest.run(extra);
+        }
         this.db.exec('PRAGMA incremental_vacuum;');
         this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       }

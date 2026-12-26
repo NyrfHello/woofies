@@ -31,6 +31,7 @@ import {
 import {
   consumePendingSleepReply,
   enqueuePendingSleepReply,
+  hasPartialSleepReply,
   hasPendingSleepReply,
   startPendingSleepReplies,
   type PendingSleepReply,
@@ -42,7 +43,12 @@ import {
   isGoodnightText,
   noteCreatorMessage,
 } from '../../creatorCheckins.js';
-import { AiError, generateReply, type ChatMessage } from '../../ai/provider.js';
+import {
+  AiError,
+  generateReply,
+  isAiConfigured,
+  type ChatMessage,
+} from '../../ai/provider.js';
 import {
   ALLOWED_REACTION_EMOJIS,
   getCreatorDmTypingDelayMs,
@@ -51,6 +57,8 @@ import {
   parseReactionReply,
   splitReply,
   stretchEndingLetter,
+  stretchInlineShortWords,
+  stripReactionTags,
   wait,
   waitWhileTyping,
 } from '../../ai/response.js';
@@ -89,9 +97,12 @@ let creatorLastTypingAt = 0;
 let creatorScheduleReadyAt = 0;
 let creatorMessageVersion = 0;
 let lastCreatorBotReplyAt = 0;
+let sleepDeliverySending = false;
 
 const QUESTION_PATTERN =
   /\?|\b(?:apa|apakah|kenapa|knp|mengapa|gimana|gmn|bagaimana|kapan|siapa|dimana|di\s+mana|kemana|ke\s+mana|berapa|yang\s+mana|yg\s+mana|what|why|how|when|who|where|which)\b/i;
+const ASSISTANT_IMPLICIT_QUESTION_PATTERN =
+  /\b(?:udah|sudah)\b.*\b(?:belom|belum)\b|\b(?:belom|belum|gak|ga|nggak|engga|enggak|kan|[a-z]+kah)(?:\s+(?:nih|ya+|sih|deh|dong|tuh|kamu|bae+|beb+|sayang+))?[^\p{L}\p{N}]*$/iu;
 
 function getLastAssistantMessage(messages: ChatMessage[]): string | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -126,6 +137,18 @@ function stripTrailingDecoration(text: string): string {
     .trim();
 }
 
+function isClosingPatternMatch(text: string): boolean {
+  const cleaned = stripTrailingDecoration(text);
+  if (!cleaned || cleaned.length > 60) {
+    return false;
+  }
+  return (
+    CLOSING_GOODNIGHT_PATTERN.test(cleaned) ||
+    CLOSING_LOVE_PATTERN.test(cleaned) ||
+    CLOSING_ACK_PATTERN.test(cleaned)
+  );
+}
+
 function isClosingLastChat(text: string, messages: ChatMessage[]): boolean {
   const cleaned = stripTrailingDecoration(text);
   if (!cleaned || cleaned.length > 60) {
@@ -148,10 +171,23 @@ function isClosingLastChat(text: string, messages: ChatMessage[]): boolean {
     return true;
   }
   // Don't treat "iya"/"udah"/"ok" as a closing last-chat when answering a question.
-  if (lastAssistant && QUESTION_PATTERN.test(lastAssistant)) {
+  if (
+    lastAssistant &&
+    (QUESTION_PATTERN.test(lastAssistant) ||
+      ASSISTANT_IMPLICIT_QUESTION_PATTERN.test(lastAssistant.trim()))
+  ) {
     return false;
   }
   return CLOSING_ACK_PATTERN.test(cleaned);
+}
+
+function stretchCreatorBubbles(chunks: string[]): void {
+  for (let index = 0; index < chunks.length; index += 1) {
+    chunks[index] =
+      index === chunks.length - 1
+        ? stretchEndingLetter(chunks[index])
+        : stretchInlineShortWords(chunks[index]);
+  }
 }
 
 function pickReactionEmoji(): string | null {
@@ -174,11 +210,11 @@ function canAllowReactionOnly(
   if (QUESTION_PATTERN.test(text)) return false;
 
   const lastAssistant = getLastAssistantMessage(messages);
-  if (lastAssistant?.trim().startsWith('[reacted:')) {
+  if (/^\[react(?:ed)?:/i.test(lastAssistant?.trim() ?? '')) {
     return false;
   }
 
-  // Only allow reaction-only on good night if Woofies already replied good night.
+  // Only allow reaction-only on good night if Masha already replied good night.
   if (isGoodnightText(text) && !(lastAssistant && isGoodnightText(lastAssistant))) {
     return false;
   }
@@ -304,10 +340,12 @@ function buildPromptForReply(
   }
 
   const prompt = [...getConversationHistory(conversationKey)];
-  if (replyContext) {
-    prompt.push({ role: 'user', content: `Replied-to message: ${replyContext}` });
-  }
-  prompt.push({ role: 'user', content: currentText });
+  prompt.push({
+    role: 'user',
+    content: replyContext
+      ? `Replied-to message: ${replyContext}\n${currentText}`
+      : currentText,
+  });
   return { prompt, usesCreatorMemory: false };
 }
 
@@ -379,8 +417,13 @@ function queueCreatorDmMessage(
   const urgent = isUrgentOrSeriousText(text);
   const dayContext = getPartnerDayContext(now);
 
-  // Urgent DMs pull forward any messages deferred while sleeping.
-  if (urgent && hasPendingSleepReply()) {
+  // Urgent DMs pull forward any messages deferred while sleeping (unless sending already started).
+  if (
+    urgent &&
+    hasPendingSleepReply() &&
+    !sleepDeliverySending &&
+    !hasPartialSleepReply()
+  ) {
     const deferred = consumePendingSleepReply();
     if (deferred) {
       creatorBurst.push({
@@ -405,21 +448,20 @@ function queueCreatorDmMessage(
     const recentReply =
       lastCreatorBotReplyAt > 0 &&
       now - lastCreatorBotReplyAt <= RECENT_REPLY_CLOSING_WINDOW_MS;
-    if (recentReply && !hasPendingSleepReply()) {
+    if (recentReply && !hasPendingSleepReply() && isClosingPatternMatch(text)) {
       const conversationKey = `dm:${config.creatorUserId}`;
       const { prompt } = buildPromptForReply(text, conversationKey, true);
-      const mood = getCurrentMood({ lastUserMessage: text, silentHours });
-      if (
-        canAllowReactionOnly(text, prompt, silentHours, mood) &&
-        isClosingLastChat(text, prompt)
-      ) {
-        creatorBurst.push({ message, text, botId, silentHours, lastCreatorMessageAt });
-        creatorLastMessageAt = now;
-        creatorLastTypingAt = 0;
-        creatorMessageVersion += 1;
-        creatorScheduleReadyAt = now;
-        if (!creatorFlushing) scheduleCreatorFlush();
-        return;
+      if (isClosingLastChat(text, prompt)) {
+        const mood = getCurrentMood({ lastUserMessage: text, silentHours });
+        if (canAllowReactionOnly(text, prompt, silentHours, mood)) {
+          creatorBurst.push({ message, text, botId, silentHours, lastCreatorMessageAt });
+          creatorLastMessageAt = now;
+          creatorLastTypingAt = 0;
+          creatorMessageVersion += 1;
+          creatorScheduleReadyAt = now;
+          if (!creatorFlushing) scheduleCreatorFlush();
+          return;
+        }
       }
     }
 
@@ -461,9 +503,10 @@ function queueCreatorDmMessage(
 
 async function deliverPendingSleepReply(
   client: Client,
-  pending: PendingSleepReply
+  pending: PendingSleepReply,
+  isCurrent: () => boolean
 ): Promise<SleepDeliveryResult> {
-  if (!config.ai.enabled || !config.ai.apiKey || !config.ai.model) {
+  if (!isAiConfigured()) {
     return { status: 'retry' };
   }
   if (!config.creatorUserId) return { status: 'done' };
@@ -476,17 +519,31 @@ async function deliverPendingSleepReply(
   }
 
   const conversationKey = `dm:${config.creatorUserId}`;
-  const combinedText = pending.texts.join('\n').trim();
+  const processedCount = Math.min(
+    pending.texts.length,
+    pending.remainingChunks && pending.remainingChunks.length > 0
+      ? (pending.remainingChunksForCount ?? pending.texts.length)
+      : pending.texts.length
+  );
+  const combinedText = pending.texts.slice(0, processedCount).join('\n').trim();
   if (!combinedText) return { status: 'done' };
 
   activeRequests += 1;
   let chunks: string[] = [];
-  let sentCount = 0;
+  const priorSentChunks =
+    pending.remainingChunks && pending.remainingChunks.length > 0
+      ? [...(pending.sentChunks ?? [])]
+      : [];
+  const sentChunks = [...priorSentChunks];
+  let sentNewCount = 0;
+  let markedSending = false;
   try {
     let usesCreatorMemory = false;
     if (pending.remainingChunks && pending.remainingChunks.length > 0) {
       chunks = [...pending.remainingChunks];
       usesCreatorMemory = isCreatorMemoryEnabled();
+      sleepDeliverySending = true;
+      markedSending = true;
     } else {
       const built = buildPromptForReply(combinedText, conversationKey, true);
       usesCreatorMemory = built.usesCreatorMemory;
@@ -510,6 +567,8 @@ async function deliverPendingSleepReply(
         scheduleNote,
         allowReactionOnly: false,
       });
+      if (!isCurrent()) return { status: 'done' };
+
       let parsed = parseReactionReply(response);
       if (parsed.kind === 'reaction' || !parsed.text) {
         response = await generateReply(built.prompt, {
@@ -521,6 +580,7 @@ async function deliverPendingSleepReply(
           scheduleNote,
           allowReactionOnly: false,
         });
+        if (!isCurrent()) return { status: 'done' };
         parsed = parseReactionReply(response);
       }
       const text = parsed.kind === 'text' ? parsed.text : '';
@@ -530,11 +590,13 @@ async function deliverPendingSleepReply(
         return { status: 'retry' };
       }
       if (!isUrgentOrSeriousText(combinedText)) {
-        chunks[chunks.length - 1] = stretchEndingLetter(
-          chunks[chunks.length - 1]
-        );
+        stretchCreatorBubbles(chunks);
       }
     }
+
+    if (!isCurrent()) return { status: 'done' };
+    sleepDeliverySending = true;
+    markedSending = true;
 
     const creator = await client.users.fetch(config.creatorUserId);
     const channel = await creator.createDM();
@@ -548,11 +610,12 @@ async function deliverPendingSleepReply(
         content: chunk,
         allowedMentions: { parse: [], repliedUser: false },
       });
-      sentCount += 1;
+      sentChunks.push(chunk);
+      sentNewCount += 1;
       lastCreatorBotReplyAt = Date.now();
     }
 
-    const storedAssistantText = chunks.join('\n');
+    const storedAssistantText = sentChunks.join('\n');
     if (usesCreatorMemory) {
       saveCreatorMemoryTurn(combinedText, storedAssistantText);
     } else {
@@ -563,23 +626,30 @@ async function deliverPendingSleepReply(
   } catch {
     logger.error('Pending creator sleep reply delivery failed');
     const remainingChunks =
-      chunks.length > 0 && sentCount < chunks.length
-        ? chunks.slice(sentCount)
+      sentChunks.length > 0 && chunks.length > 0 && sentNewCount < chunks.length
+        ? chunks.slice(sentNewCount)
         : undefined;
-    return { status: 'retry', remainingChunks };
+    return {
+      status: 'retry',
+      remainingChunks,
+      sentChunks: sentChunks.length > 0 ? sentChunks : undefined,
+    };
   } finally {
+    if (markedSending) sleepDeliverySending = false;
     activeRequests -= 1;
   }
 }
 
 /** Resumes any creator DMs deferred during sleep hours after startup. */
 export function initCreatorSleepDelivery(client: Client): void {
-  startPendingSleepReplies((pending) => deliverPendingSleepReply(client, pending));
+  startPendingSleepReplies((pending, isCurrent) =>
+    deliverPendingSleepReply(client, pending, isCurrent)
+  );
 }
 
 /** Extends the quiet window while the creator is still typing in their DM. */
 export function handleCreatorDmTyping(typing: Typing): void {
-  if (!config.ai.enabled || !config.ai.apiKey || !config.ai.model) return;
+  if (!isAiConfigured()) return;
   if (typing.user.bot || typing.user.id !== config.creatorUserId) return;
   if (typing.channel.type !== ChannelType.DM) return;
 
@@ -592,7 +662,6 @@ export function handleCreatorDmTyping(typing: Typing): void {
 async function flushCreatorBurst(): Promise<void> {
   if (creatorFlushing || creatorBurst.length === 0) return;
   creatorFlushing = true;
-  let reserved = false;
 
   try {
     while (creatorBurst.length > 0) {
@@ -600,32 +669,12 @@ async function flushCreatorBurst(): Promise<void> {
       if (creatorBurst.length === 0) break;
 
       const conversationKey = `dm:${config.creatorUserId}`;
-      if (!reserved) {
-        if (!reserveRequest(config.creatorUserId, conversationKey)) {
-          creatorScheduleReadyAt = Math.max(
-            creatorScheduleReadyAt,
-            Date.now() + getRetryWaitMs(config.creatorUserId, conversationKey)
-          );
-          break;
-        }
-        reserved = true;
-      }
-
       const batch = creatorBurst.splice(0);
       const version = creatorMessageVersion;
       const combinedText = batch.map((item) => item.text).join('\n');
       const lastItem = batch[batch.length - 1];
       const lastMessage = lastItem.message;
       const channel = lastMessage.channel as unknown as SendableChannel;
-
-      const ready = await waitForCreatorQuietDelay(
-        getCreatorDmTypingDelayMs(),
-        version
-      );
-      if (!ready) {
-        creatorBurst.unshift(...batch);
-        continue;
-      }
 
       const contexts: string[] = [];
       for (const item of batch) {
@@ -646,6 +695,69 @@ async function flushCreatorBurst(): Promise<void> {
         replyContext
       );
 
+      if (creatorMessageVersion !== version) {
+        creatorBurst.unshift(...batch);
+        continue;
+      }
+
+      if (isClosingLastChat(combinedText, prompt)) {
+        const moodForReaction = getCurrentMood({
+          lastUserMessage: combinedText,
+          silentHours: batch[0].silentHours,
+        });
+        if (
+          canAllowReactionOnly(
+            combinedText,
+            prompt,
+            batch[0].silentHours,
+            moodForReaction
+          )
+        ) {
+          const reactOnlyEmoji = pickReactionEmoji();
+          if (reactOnlyEmoji) {
+            if (!(await waitForCreatorQuietDelay(getReactionDelayMs(), version))) {
+              creatorBurst.unshift(...batch);
+              continue;
+            }
+            try {
+              await lastMessage.react(reactOnlyEmoji);
+              const storedReaction = `[reacted: ${reactOnlyEmoji}]`;
+              if (usesCreatorMemory) {
+                saveCreatorMemoryTurn(combinedText, storedReaction);
+              } else {
+                rememberConversationTurn(
+                  conversationKey,
+                  combinedText,
+                  storedReaction
+                );
+              }
+              recordAiReply();
+            } catch {
+              logger.error('Could not add Discord reaction');
+            }
+            continue;
+          }
+        }
+      }
+
+      const ready = await waitForCreatorQuietDelay(
+        getCreatorDmTypingDelayMs(),
+        version
+      );
+      if (!ready) {
+        creatorBurst.unshift(...batch);
+        continue;
+      }
+
+      if (!reserveRequest(config.creatorUserId, conversationKey)) {
+        creatorBurst.unshift(...batch);
+        creatorScheduleReadyAt = Math.max(
+          creatorScheduleReadyAt,
+          Date.now() + getRetryWaitMs(config.creatorUserId, conversationKey)
+        );
+        break;
+      }
+
       try {
         const timeNote = buildCreatorTimeNote(batch[0].lastCreatorMessageAt);
         const missedSleepNote = batch.some((item) => item.missedWhileSleeping)
@@ -662,39 +774,6 @@ async function flushCreatorBurst(): Promise<void> {
         const scheduleNote = isUrgentOrSeriousText(combinedText)
           ? undefined
           : buildSchedulePrompt(getPartnerDayContext());
-        const allowReactionOnly = canAllowReactionOnly(
-          combinedText,
-          prompt,
-          batch[0].silentHours,
-          mood
-        );
-        const reactOnlyEmoji =
-          allowReactionOnly && isClosingLastChat(combinedText, prompt)
-            ? pickReactionEmoji()
-            : null;
-        if (reactOnlyEmoji) {
-          if (!(await waitForCreatorQuietDelay(getReactionDelayMs(), version))) {
-            creatorBurst.unshift(...batch);
-            continue;
-          }
-          try {
-            await lastMessage.react(reactOnlyEmoji);
-            const storedReaction = `[reacted: ${reactOnlyEmoji}]`;
-            if (usesCreatorMemory) {
-              saveCreatorMemoryTurn(combinedText, storedReaction);
-            } else {
-              rememberConversationTurn(
-                conversationKey,
-                combinedText,
-                storedReaction
-              );
-            }
-            recordAiReply();
-          } catch {
-            logger.error('Could not add Discord reaction');
-          }
-          continue;
-        }
 
         let response = await generateReply(prompt, {
           creatorDm: true,
@@ -724,9 +803,7 @@ async function flushCreatorBurst(): Promise<void> {
         const chunks = splitReply(parsed.text, config.ai.maxReplyChars);
         if (!chunks.length) throw new Error('Empty AI response');
         if (!isUrgentOrSeriousText(combinedText)) {
-          chunks[chunks.length - 1] = stretchEndingLetter(
-            chunks[chunks.length - 1]
-          );
+          stretchCreatorBubbles(chunks);
         }
 
         const sentChunks: string[] = [];
@@ -786,10 +863,11 @@ async function flushCreatorBurst(): Promise<void> {
         } catch {
           logger.error('Could not send AI failure reply');
         }
+      } finally {
+        activeRequests -= 1;
       }
     }
   } finally {
-    if (reserved) activeRequests -= 1;
     creatorFlushing = false;
     if (creatorBurst.length > 0) {
       scheduleCreatorFlush();
@@ -801,7 +879,7 @@ async function flushCreatorBurst(): Promise<void> {
 
 /** Handles only the message triggers listed in the AI chat plan. */
 export async function handleMessageCreate(message: Message, client: Client): Promise<void> {
-  if (!config.ai.enabled || !config.ai.apiKey || !config.ai.model) return;
+  if (!isAiConfigured()) return;
   if (message.author.bot || message.webhookId || message.system || message.author.id === client.user?.id) return;
   if (!client.user || !message.content.trim()) return;
   if (message.inGuild() && message.channel.isTextBased() && 'nsfw' in message.channel && message.channel.nsfw) return;
@@ -853,8 +931,7 @@ export async function handleMessageCreate(message: Message, client: Client): Pro
       creatorDm: false,
       memoryNote,
     });
-    const parsed = parseReactionReply(response);
-    const cleanText = parsed.kind === 'text' ? parsed.text : '';
+    const cleanText = stripReactionTags(response);
     const chunks = splitReply(cleanText, config.ai.maxReplyChars);
     if (!chunks.length) throw new Error('Empty AI response');
 

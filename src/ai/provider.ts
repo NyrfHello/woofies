@@ -201,6 +201,10 @@ async function callOpenAiCompatible(
     }),
   });
 
+  if (json?.choices?.[0]?.finish_reason === 'length') {
+    logger.error('OpenAI-compatible reply truncated by length limit');
+  }
+
   const content = json?.choices?.[0]?.message?.content;
 
   if (typeof content === 'string' && content.trim()) {
@@ -233,9 +237,13 @@ async function callProvider(
   systemPrompt: string
 ): Promise<string> {
   const credentials = getProviderCredentials();
+  if (credentials.length === 0) {
+    throw new AiError('AI chat is not configured');
+  }
+  const maxAttempts = Math.max(MAX_ATTEMPTS, credentials.length);
   let lastError: unknown;
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const settings = credentials[(attempt - 1) % credentials.length];
 
     try {
@@ -246,7 +254,7 @@ async function callProvider(
     } catch (error) {
       lastError = error;
 
-      if (attempt < MAX_ATTEMPTS && isRetryableError(error, credentials.length > 1)) {
+      if (attempt < maxAttempts && isRetryableError(error, credentials.length > 1)) {
         await sleep(RETRY_DELAY_MS);
         continue;
       }
@@ -260,11 +268,12 @@ async function callProvider(
     : new AiError('AI provider request failed');
 }
 
-/** True when AI chat is turned on and has a key and model. */
+/** True when AI chat is turned on and has at least one key and a model. */
 export function isAiConfigured(): boolean {
-  return Boolean(
-    config.ai.enabled && config.ai.apiKey.trim() && config.ai.model.trim()
-  );
+  const hasKey =
+    Boolean(config.ai.apiKey.trim()) ||
+    config.ai.fallbackApiKeys.some((key) => key.trim().length > 0);
+  return Boolean(config.ai.enabled && hasKey && config.ai.model.trim());
 }
 
 export interface GenerateReplyOptions {
@@ -280,6 +289,7 @@ export interface CreatorCheckinRequest {
   memoryNote?: string;
   moodNote?: string;
   scheduleNote?: string;
+  recentMessages?: ChatMessage[];
 }
 
 const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Mode (Prioritas tertinggi untuk DM ini):
@@ -364,23 +374,34 @@ const PROACTIVE_FOLLOWUP_RULES = `Private proactive DM follow-up:
 
 /** Returns the primary credential followed by any fallback API keys. */
 function getProviderCredentials(): ProviderSettings[] {
-  const primary: ProviderSettings = {
-    provider: config.ai.provider,
-    apiKey: config.ai.apiKey,
-    model: config.ai.model,
-  };
+  const keys = [config.ai.apiKey, ...config.ai.fallbackApiKeys]
+    .map((key) => key.trim())
+    .filter((key, index, list) => key.length > 0 && list.indexOf(key) === index);
 
-  return [
-    primary,
-    ...config.ai.fallbackApiKeys.map((apiKey) => ({ ...primary, apiKey })),
-  ];
+  return keys.map((apiKey) => ({
+    provider: config.ai.provider,
+    apiKey,
+    model: config.ai.model,
+  }));
 }
 
 const LOVE_YOU_PHRASE_PATTERN =
   /\b(?:i\s+)?love\s+you(?:\s+(?:too|more|so\s+much))?\b/gi;
 
 const PARTNER_NICK_PATTERN =
-  /\b(?:my\s+love|bae+|beb+|sayang+|sayangku|baby+|darling+|honey+|cinta+)\b/gi;
+  /\b(?:my\s+love|bae+|beb+|sayang+|sayangku|baby+|darling+|honey+|cintaku)\b/gi;
+
+function extractAssistantMessagesFromNote(memoryNote?: string): ChatMessage[] {
+  if (!memoryNote) return [];
+  const extracted: ChatMessage[] = [];
+  for (const line of memoryNote.split('\n')) {
+    const match = line.match(/^- assistant:\s*(.+)$/);
+    if (match?.[1]) {
+      extracted.push({ role: 'assistant', content: match[1] });
+    }
+  }
+  return extracted;
+}
 
 function countPartnerNicks(text: string): number {
   const withoutLoveYou = text.replace(LOVE_YOU_PHRASE_PATTERN, '');
@@ -484,12 +505,18 @@ export async function generateCreatorCheckin(
     request.kind === 'followup'
       ? PROACTIVE_FOLLOWUP_RULES
       : PROACTIVE_CHECKIN_RULES;
+  const recentMessages =
+    request.recentMessages ?? extractAssistantMessagesFromNote(request.memoryNote);
+  const reactionNote = buildReactionHistoryNote(recentMessages);
+  const partnerNickGuard = buildPartnerNickGuard(recentMessages);
   const sections = [
     `${PARTNER_BASE_IDENTITY}\n\n${CREATOR_DM_PROMPT}`,
     rules,
     request.memoryNote,
     request.moodNote,
     request.scheduleNote,
+    reactionNote,
+    partnerNickGuard,
   ].filter((section): section is string => Boolean(section));
 
   const trigger =

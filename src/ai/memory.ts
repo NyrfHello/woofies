@@ -32,8 +32,6 @@ export function getConversationHistory(key: string): ChatMessage[] {
     return [];
   }
 
-  conversation.lastUsed = now;
-
   const limit = Math.max(0, config.ai.maxHistory);
 
   if (limit === 0) {

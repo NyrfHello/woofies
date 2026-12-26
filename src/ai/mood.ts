@@ -48,6 +48,13 @@ const VALID_MOODS = new Set<string>(Object.keys(MOOD_PROMPTS));
 
 const SOFTEN_PATTERN =
   /\b(maaf(?:in|kan)?|sorry|sori|love you|luv\s*(?:u|you)|kangen|miss\s*(?:u|you)|jangan ngambek)\b/i;
+const SOFTEN_FALSE_POSITIVE_PATTERN =
+  /\b(?:ga|gak|nggak|ndak|enggak|tidak|bukan)\s+(?:kangen|miss\s*(?:u|you)|love\s+you|luv\s*(?:u|you))\b|\bkangen\s+(?:kopi|teh|rumah|kampung|sekolah|kampus|liburan|makan|masa|dulu|suasana|main)\b|\b(?:sorry|sori|maaf)\b[^.!?\n]{0,20}\b(?:error|bug|server|down|crash|timeout|typo)\b/gi;
+
+function shouldSoftenMood(text: string): boolean {
+  const sanitized = text.replace(SOFTEN_FALSE_POSITIVE_PATTERN, ' ');
+  return SOFTEN_PATTERN.test(sanitized);
+}
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -172,7 +179,7 @@ export function getCurrentMood(options: GetMoodOptions = {}): MoodId {
     now < cachedState.expiresAt &&
     cachedState.mood === 'ngambek_tipis' &&
     options.lastUserMessage &&
-    SOFTEN_PATTERN.test(options.lastUserMessage)
+    shouldSoftenMood(options.lastUserMessage)
   ) {
     cachedState = {
       mood: 'clingy',

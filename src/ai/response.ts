@@ -11,6 +11,18 @@ function isOrphanPart(text: string): boolean {
   return trimmed.length < MIN_BUBBLE_CHARS || EMOTICON_ONLY_PATTERN.test(trimmed);
 }
 
+/** Avoids cutting inside a UTF-16 surrogate pair when slicing text. */
+function safeSliceEnd(value: string, limit: number): number {
+  let end = Math.max(0, Math.min(limit, value.length));
+  if (end > 0 && end < value.length) {
+    const code = value.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      end -= 1;
+    }
+  }
+  return end;
+}
+
 /** Splits a long message into chunks that fit comfortably inside Discord's limit. */
 function chunkLongText(text: string, limit: number): string[] {
   if (text.length <= limit) return [text];
@@ -24,7 +36,10 @@ function chunkLongText(text: string, limit: number): string[] {
       splitAt = remaining.lastIndexOf(' ', limit);
     }
     if (splitAt < 1) {
-      splitAt = limit;
+      splitAt = safeSliceEnd(remaining, limit);
+    }
+    if (splitAt < 1) {
+      splitAt = Math.min(limit, remaining.length);
     }
 
     chunks.push(remaining.slice(0, splitAt).trim());
@@ -76,20 +91,15 @@ function truncateSafely(value: string, maxChars: number): string {
   const limit = Math.max(0, maxChars);
   if (value.length <= limit) return value;
 
-  let end = limit;
-  if (end > 0) {
-    const code = value.charCodeAt(end - 1);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      end -= 1;
-    }
-  }
-
-  let result = value.slice(0, end).trimEnd();
+  let result = value.slice(0, safeSliceEnd(value, limit)).trimEnd();
   const fenceCount = (result.match(/```/g) ?? []).length;
   if (fenceCount % 2 === 1) {
     const closing = '\n```';
+    if (limit < closing.length) {
+      return result.slice(0, safeSliceEnd(result, limit));
+    }
     if (result.length + closing.length > limit) {
-      result = truncateSafely(result, Math.max(0, limit - closing.length));
+      result = truncateSafely(result, limit - closing.length);
     }
     result = `${result}${closing}`;
   }
@@ -115,7 +125,13 @@ export function splitReply(value: string, maxChars: number): string[] {
 
   const rawParts = text
     .split(/\n+/)
-    .flatMap((line) => line.trim().split(/(?<=[.!?])\s+/))
+    .flatMap((line) =>
+      line
+        .trim()
+        .split(
+          /(?<!\b(?:dr|mr|ms|mrs|st|no|jl|pt|cv|dll|dsb|dst)[.])(?<=[.!?])\s+/i
+        )
+    )
     .flatMap((part) => splitOnBalancedComma(part.trim()))
     .filter(Boolean);
 
@@ -167,6 +183,11 @@ const CANONICAL_REACTION_MAP = new Map<string, string>(
   ALLOWED_REACTION_EMOJIS.map((emoji) => [normalizeEmojiKey(emoji), emoji])
 );
 
+/** Removes any stray `[REACT:...]` or `[reacted:...]` markers without turning bare emojis into reactions. */
+export function stripReactionTags(value: string): string {
+  return value.replace(ANY_REACT_TAG_PATTERN, '').trim();
+}
+
 /** Parses `[REACT:<emoji>]`, `[reacted:<emoji>]`, or bare allowed emoji responses and strips stray markers from text. */
 export function parseReactionReply(value: string): ParsedReactionReply {
   const exact = value.match(EXACT_REACT_PATTERN);
@@ -185,7 +206,7 @@ export function parseReactionReply(value: string): ParsedReactionReply {
 
   return {
     kind: 'text',
-    text: value.replace(ANY_REACT_TAG_PATTERN, '').trim(),
+    text: stripReactionTags(value),
   };
 }
 
@@ -193,33 +214,62 @@ const TRAILING_EMOTICON_PATTERN =
   /\s+(?:[:;][)(pPdDoO3><|/\\]+|[>^<;=][wWoO_.-][><;=^]|[:;=]-?[)(pPdDoO]+|[^\p{L}\p{N}\s]+)$/u;
 const STRETCH_EXCLUDED_ENDINGS = /[qvxzj]$/i;
 const STRETCH_SHORT_WORDS = new Set(['ya', 'hi', 'oh', 'eh', 'ok', 'no', 'ga']);
-const INLINE_SHORT_STRETCH_PATTERN = /\b(ya|hi|eh|ok|no|ga|oh\s+iya)\b/gi;
+const PROTECTED_INLINE_TOKEN_PATTERN = /(`[^`]*`|:[a-zA-Z0-9_+-]+:|<[^>]+>)/g;
+const INLINE_SHORT_STRETCH_PATTERN =
+  /(?<![\p{L}\p{N}_/'-])(?<![\p{L}\p{N}]\.)(ya|hi|eh|ok|no|ga|oh[ \t]+iya)(?![\p{L}\p{N}_/'-])(?!\.[\p{L}\p{N}])/giu;
+const TRAILING_INLINE_CODE_PATTERN = /`[^`]*`[^\p{L}\p{N}\s]*$/u;
+
+function shouldSkipStretch(trimmed: string): boolean {
+  return (
+    !trimmed ||
+    trimmed.includes('```') ||
+    /https?:\/\//i.test(trimmed) ||
+    LIST_FORMAT_PATTERN.test(trimmed)
+  );
+}
+
+/**
+ * Stretches whitelisted inline short words (e.g. "ya", "hi", "eh", "ok", "no", "ga", "oh iya")
+ * while skipping code blocks, inline code, Discord shortcodes, URLs, domains, hyphen/slash tokens,
+ * newlines between "oh" and "iya", and ALL-CAPS tokens.
+ */
+export function stretchInlineShortWords(value: string): string {
+  const trimmed = value.trim();
+  if (shouldSkipStretch(trimmed)) {
+    return value;
+  }
+
+  return trimmed
+    .split(PROTECTED_INLINE_TOKEN_PATTERN)
+    .map((segment, index) => {
+      // Odd indices are captured protected tokens (inline code, :shortcode:, <markup>).
+      if (index % 2 === 1) {
+        return segment;
+      }
+      return segment.replace(INLINE_SHORT_STRETCH_PATTERN, (match) =>
+        match === match.toUpperCase()
+          ? match
+          : `${match}${match[match.length - 1]}`
+      );
+    })
+    .join('');
+}
 
 /**
  * Adds one extra copy of the final letter on casual text endings and whitelisted
  * short response words (e.g. "good morning" -> "good morningg",
  * "ya aku kurang tau" -> "yaa aku kurang tauu", "oh ya" -> "oh yaa",
  * "oh iya aku lupa" -> "oh iyaa aku lupaa", "kangen :>" -> "kangenn :>").
- * Skips code blocks, URLs, lists, already-doubled endings, uppercase acronyms, and unlisted short words.
+ * Skips code blocks, inline code, shortcodes, URLs, lists, already-doubled endings,
+ * uppercase acronyms, and unlisted short words.
  */
 export function stretchEndingLetter(value: string): string {
   const trimmed = value.trim();
-  if (
-    !trimmed ||
-    trimmed.includes('```') ||
-    /https?:\/\//i.test(trimmed) ||
-    LIST_FORMAT_PATTERN.test(trimmed)
-  ) {
+  if (shouldSkipStretch(trimmed)) {
     return value;
   }
 
-  const base = trimmed.replace(
-    INLINE_SHORT_STRETCH_PATTERN,
-    (match) =>
-      match === match.toUpperCase()
-        ? match
-        : `${match}${match[match.length - 1]}`
-  );
+  const base = stretchInlineShortWords(trimmed);
   let core = base;
   let trailing = '';
   while (true) {
@@ -227,6 +277,10 @@ export function stretchEndingLetter(value: string): string {
     if (!match) break;
     trailing = `${match[0]}${trailing}`;
     core = core.slice(0, match.index);
+  }
+
+  if (TRAILING_INLINE_CODE_PATTERN.test(core.trimEnd())) {
+    return base;
   }
 
   const wordMatch = /(^|\s)([a-zA-Z]{2,})([^\p{L}\p{N}]*)$/u.exec(core);
