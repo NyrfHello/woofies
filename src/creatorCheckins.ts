@@ -24,7 +24,7 @@ import {
   isWithinSleepHours,
   nextSleepEndAt,
 } from './ai/schedule.js';
-import { splitReply } from './ai/response.js';
+import { splitReply, stretchEndingLetter } from './ai/response.js';
 
 const STATE_FILE = path.join(process.cwd(), 'data', 'creator-checkins.json');
 const AFTERNOON_RELEASE_WINDOW_MS = 40 * 60_000;
@@ -534,14 +534,15 @@ async function sendProactive(
       return;
     }
 
-    const text = splitReply(raw, PROACTIVE_MESSAGE_MAX_CHARS)
+    const rawText = splitReply(raw, PROACTIVE_MESSAGE_MAX_CHARS)
       .join(' ')
       .trim();
-    if (!text) {
+    if (!rawText) {
       logger.error('Creator check-in message was empty');
       resetAfterFailedCycle();
       return;
     }
+    const text = stretchEndingLetter(rawText);
 
     const creator = await client.users.fetch(config.creatorUserId);
     await creator.send({

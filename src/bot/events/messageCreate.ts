@@ -48,6 +48,7 @@ import {
   getReplyDelayMs,
   parseReactionReply,
   splitReply,
+  stretchEndingLetter,
   wait,
   waitWhileTyping,
 } from '../../ai/response.js';
@@ -376,6 +377,9 @@ async function deliverPendingSleepReply(
     logger.error('Deferred sleep reply was empty');
     return false;
   }
+  if (!isUrgentOrSeriousText(combinedText)) {
+    chunks[chunks.length - 1] = stretchEndingLetter(chunks[chunks.length - 1]);
+  }
 
   const sentChunks: string[] = [];
   for (const chunk of chunks) {
@@ -538,6 +542,11 @@ async function flushCreatorBurst(): Promise<void> {
 
         const chunks = splitReply(parsed.text, config.ai.maxReplyChars);
         if (!chunks.length) throw new Error('Empty AI response');
+        if (!isUrgentOrSeriousText(combinedText)) {
+          chunks[chunks.length - 1] = stretchEndingLetter(
+            chunks[chunks.length - 1]
+          );
+        }
 
         const sentChunks: string[] = [];
         let aborted = false;

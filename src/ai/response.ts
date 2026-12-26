@@ -157,6 +157,54 @@ export function parseReactionReply(value: string): ParsedReactionReply {
   };
 }
 
+const TRAILING_EMOTICON_PATTERN =
+  /\s+(?:[:;][)(pPdDoO3><|/\\]+|[>^<;=][wWoO_.-][><;=^]|[:;=]-?[)(pPdDoO]+|[^\p{L}\p{N}\s]+)$/u;
+const STRETCH_EXCLUDED_ENDINGS = /[qvxzj]$/i;
+
+/**
+ * Adds one extra copy of the final letter on casual text endings
+ * (e.g. "good morning" -> "good morningg", "kangen :>" -> "kangenn :>").
+ * Skips code blocks, URLs, lists, already-doubled endings, and short words.
+ */
+export function stretchEndingLetter(value: string): string {
+  const trimmed = value.trim();
+  if (
+    !trimmed ||
+    trimmed.includes('```') ||
+    /https?:\/\//i.test(trimmed) ||
+    LIST_FORMAT_PATTERN.test(trimmed)
+  ) {
+    return value;
+  }
+
+  let core = trimmed;
+  let trailing = '';
+  while (true) {
+    const match = TRAILING_EMOTICON_PATTERN.exec(core);
+    if (!match) break;
+    trailing = `${match[0]}${trailing}`;
+    core = core.slice(0, match.index);
+  }
+
+  const wordMatch = /(^|\s)([a-zA-Z]{3,})([^\p{L}\p{N}]*)$/u.exec(core);
+  if (!wordMatch) {
+    return value;
+  }
+
+  const [, prefix, word, punct] = wordMatch;
+  const lastChar = word[word.length - 1];
+  const prevChar = word[word.length - 2];
+  if (
+    lastChar.toLowerCase() === prevChar.toLowerCase() ||
+    STRETCH_EXCLUDED_ENDINGS.test(lastChar)
+  ) {
+    return value;
+  }
+
+  const stretched = `${core.slice(0, wordMatch.index)}${prefix}${word}${lastChar}${punct}${trailing}`;
+  return stretched;
+}
+
 /** Brief natural pause (0.8–2.5s) before placing a reaction-only response. */
 export function getReactionDelayMs(): number {
   return 800 + Math.floor(Math.random() * 1_701);

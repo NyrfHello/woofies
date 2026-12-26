@@ -32,6 +32,7 @@ import {
   getCreatorDmTypingDelayMs,
   getReplyDelayMs,
   splitReply,
+  stretchEndingLetter,
   wait,
 } from '../../../ai/response.js';
 import { recordAiFailure, recordAiReply } from '../../../stats.js';
@@ -132,6 +133,11 @@ export const askCommand = {
         const bubbles = splitReply(response, config.ai.maxReplyChars);
         if (!bubbles.length) {
           bubbles.push('hmm, i got a little stuck there. try asking me again? ^w^');
+        }
+        if (creatorDm && !isUrgentOrSeriousText(safeText)) {
+          bubbles[bubbles.length - 1] = stretchEndingLetter(
+            bubbles[bubbles.length - 1]
+          );
         }
         const reply = bubbles.join('\n');
 
