@@ -26,7 +26,7 @@ import { resetStatsCommand } from './settings/resetstats.js';
 import { setStatusCommand } from './settings/setstatus.js';
 
 // Testing commands
-import { woofCommand } from './testing/woof.js';
+import { askCommand } from './testing/ask.js';
 
 /**
  * Every command has the same shape:
@@ -67,7 +67,7 @@ export const commands: Command[] = [
   creatorConfCommand,
 
   // Testing
-  woofCommand,
+  askCommand,
 ];
 
 /** Quick lookup: command name -> command. Used when a command is used. */

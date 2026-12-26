@@ -72,7 +72,7 @@ the bot's own DM). `/creatorconf` is restricted to `BOT_CREATOR_ID`.
 | `/resetstats` | Admin-only: clears anonymous counters and error history |
 | `/resetsettings` | Admin-only: resets saved settings back to `.env` defaults |
 | `/creatorconf [enabled:<true\|false>]` | Creator-only: enables, disables, or toggles proactive creator DM check-ins |
-| `/woof [message:<text>]` | Says hi, or chats with the AI when `message` is provided |
+| `/ask [message:<text>]` | Says hi, or chats with the AI when `message` is provided |
 
 <details>
 <summary>AI chat & providers</summary>
@@ -82,7 +82,7 @@ AI chat is disabled by default. To enable it, set `AI_ENABLED=true`,
 the Discord Developer Portal.
 
 - Triggers on direct mentions in servers and group DMs, every message in 1:1
-  DMs, and `/woof message:<text>`.
+  DMs, and `/ask message:<text>`.
 - Ignores bot, webhook, system, and empty messages, as well as NSFW channels.
 - Supports **Gemini** (default), **OpenRouter**, and **Groq** via
   `AI_PROVIDER`. Extra keys in `AI_FALLBACK_API_KEYS` rotate automatically on
@@ -106,7 +106,7 @@ the Discord Developer Portal.
 
 When `BOT_CREATOR_ID` is configured, 1:1 DMs with that account get a dedicated
 private experience (completely isolated from public channels, group DMs, other
-users' DMs, and `/woof` outside creator DM):
+users' DMs, and `/ask` outside creator DM):
 
 - **Dedicated creator persona:** Uses a separate creator-only identity prompt
   + creator DM guidelines instead of the public Woofies bot prompt, with
@@ -146,7 +146,7 @@ users' DMs, and `/woof` outside creator DM):
   focus-mode messages. Check-in intervals double (`2x`) during `busy` hours,
   with afternoon-deferred check-ins releasing randomly between `17:00–17:40 WIB`
   when minimum spacing has elapsed.
-- **Slash command `/woof`:** Applies creator persona, memory, time context,
+- **Slash command `/ask`:** Applies creator persona, memory, time context,
   mood, and schedule prompt hints in creator DM, without long sleep/busy delays
   or reaction-only mode (to stay within Discord's interaction token limits).
 
@@ -231,7 +231,7 @@ src/
         ├── info/                 # ping, version, uptime, health, about, changelog,
         │                         # invite, status, logs, errors, commandstats, help, feedback
         ├── settings/             # setstatus, resetstats, resetsettings, creatorconf
-        └── testing/              # woof
+        └── testing/              # ask
 ```
 
 </details>

@@ -37,13 +37,13 @@ import {
 import { recordAiFailure, recordAiReply } from '../../../stats.js';
 
 /**
- * /woof
- * Without a message, reply with a woof. With a message, use AI chat.
+ * /ask
+ * Without a message, reply with a short greeting. With a message, use AI chat.
  */
-export const woofCommand = {
+export const askCommand = {
   data: new SlashCommandBuilder()
-    .setName('woof')
-    .setDescription('ask me anything and I will woof at you :3')
+    .setName('ask')
+    .setDescription('ask me anything!')
     .addStringOption((option) =>
       option
         .setName('message')
@@ -168,6 +168,6 @@ export const woofCommand = {
       return;
     }
 
-    await interaction.reply('woof woof :3');
+    await interaction.reply('hi! pass a `message` to ask me something :>');
   },
 };

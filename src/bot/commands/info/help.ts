@@ -35,8 +35,8 @@ const commandDetails: Record<string, string> = {
     '`/resetsettings` — resets saved settings back to the .env defaults (admin-only in servers).',
   creatorconf:
     '`/creatorconf [enabled]` — creator-only toggle for random creator DM check-ins; omit `enabled` to toggle.',
-  woof:
-    '`/woof [message:<text>]` — say hi, or ask Woofies a question with the message option.',
+  ask:
+    '`/ask [message:<text>]` — say hi, or ask Woofies a question with the message option.',
 };
 
 /** The help text is split into pages so each stays under Discord's limit. */
@@ -67,7 +67,7 @@ const HELP_PAGES: string[] = [
     '`/resetstats` — reset anonymous stats and error history',
     '`/resetsettings` — reset all settings to .env defaults',
     '`/creatorconf [enabled]` — creator-only check-in toggle',
-    '`/woof [message:<text>]` — say hi or chat with Woofies',
+    '`/ask [message:<text>]` — say hi or chat with Woofies',
   ].join('\n'),
 ];
 
@@ -150,7 +150,7 @@ export const helpCommand = {
     .addStringOption((option) =>
       option
         .setName('command')
-        .setDescription('Show details for one command, e.g. woof')
+        .setDescription('Show details for one command, e.g. ask')
         .setRequired(false)
     ),
 

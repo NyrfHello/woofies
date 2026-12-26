@@ -28,7 +28,7 @@ export const aboutCommand = {
       [
         '**Woofies** is a small AI chat Discord bot.',
         '',
-        "- Mention me in a server/group DM, message my DM, or use `/woof`",
+        '- Mention me in a server/group DM, message my DM, or use `/ask`',
         '- Built with TypeScript and discord.js v14',
         '- Reddit posting has been moved to Redgrep',
         '- Use `/help` to see all commands',
