@@ -19,7 +19,7 @@ import {
   isCreatorUser,
   saveCreatorMemoryTurn,
 } from '../../ai/creatorChat.js';
-import { buildMoodPrompt, getCurrentMood, type MoodId } from '../../ai/mood.js';
+import { buildMoodPrompt, getCurrentMood } from '../../ai/mood.js';
 import {
   buildSchedulePrompt,
   getPartnerDayContext,
@@ -207,10 +207,8 @@ function pickReactionEmoji(): string | null {
 function canAllowReactionOnly(
   text: string,
   messages: ChatMessage[],
-  silentHours: number,
-  mood: MoodId
+  silentHours: number
 ): boolean {
-  if (mood === 'ngambek_tipis') return false;
   if (silentHours >= 2) return false;
   if (isUrgentOrSeriousText(text)) return false;
   if (QUESTION_PATTERN.test(text)) return false;
@@ -465,17 +463,14 @@ function queueCreatorDmMessage(
     if (recentReply && !hasPendingSleepReply() && isClosingPatternMatch(text)) {
       const conversationKey = `dm:${config.creatorUserId}`;
       const { prompt } = buildPromptForReply(text, conversationKey, true);
-      if (isClosingLastChat(text, prompt)) {
-        const mood = getCurrentMood({ lastUserMessage: text, silentHours });
-        if (canAllowReactionOnly(text, prompt, silentHours, mood)) {
-          creatorBurst.push({ message, text, botId, silentHours, lastCreatorMessageAt });
-          creatorLastMessageAt = now;
-          creatorLastTypingAt = 0;
-          creatorMessageVersion += 1;
-          creatorScheduleReadyAt = now;
-          if (!creatorFlushing) scheduleCreatorFlush();
-          return;
-        }
+      if (isClosingLastChat(text, prompt) && canAllowReactionOnly(text, prompt, silentHours)) {
+        creatorBurst.push({ message, text, botId, silentHours, lastCreatorMessageAt });
+        creatorLastMessageAt = now;
+        creatorLastTypingAt = 0;
+        creatorMessageVersion += 1;
+        creatorScheduleReadyAt = now;
+        if (!creatorFlushing) scheduleCreatorFlush();
+        return;
       }
     }
 
@@ -718,43 +713,38 @@ async function flushCreatorBurst(): Promise<void> {
         continue;
       }
 
-      if (isClosingLastChat(combinedText, prompt)) {
-        const moodForReaction = getCurrentMood({
-          lastUserMessage: combinedText,
-          silentHours: batch[0].silentHours,
-        });
-        if (
-          canAllowReactionOnly(
-            combinedText,
-            prompt,
-            batch[0].silentHours,
-            moodForReaction
-          )
-        ) {
-          const reactOnlyEmoji = pickReactionEmoji();
-          if (reactOnlyEmoji) {
-            if (!(await waitForCreatorQuietDelay(getReactionDelayMs(), version))) {
-              creatorBurst.unshift(...batch);
-              continue;
-            }
-            try {
-              await lastMessage.react(reactOnlyEmoji);
-              const storedReaction = `[reacted: ${reactOnlyEmoji}]`;
-              if (usesCreatorMemory) {
-                saveCreatorMemoryTurn(combinedText, storedReaction);
-              } else {
-                rememberConversationTurn(
-                  conversationKey,
-                  combinedText,
-                  storedReaction
-                );
-              }
-              recordAiReply();
-            } catch {
-              logger.error('Could not add Discord reaction');
-            }
+      if (
+        isClosingLastChat(combinedText, prompt) &&
+        canAllowReactionOnly(combinedText, prompt, batch[0].silentHours)
+      ) {
+        const reactOnlyEmoji = pickReactionEmoji();
+        if (reactOnlyEmoji) {
+          if (!(await waitForCreatorQuietDelay(getReactionDelayMs(), version))) {
+            creatorBurst.unshift(...batch);
             continue;
           }
+          // Keep mood softening (e.g. "love you more" while ngambek_tipis) working on reactions.
+          getCurrentMood({
+            lastUserMessage: combinedText,
+            silentHours: batch[0].silentHours,
+          });
+          try {
+            await lastMessage.react(reactOnlyEmoji);
+            const storedReaction = `[reacted: ${reactOnlyEmoji}]`;
+            if (usesCreatorMemory) {
+              saveCreatorMemoryTurn(combinedText, storedReaction);
+            } else {
+              rememberConversationTurn(
+                conversationKey,
+                combinedText,
+                storedReaction
+              );
+            }
+            recordAiReply();
+          } catch {
+            logger.error('Could not add Discord reaction');
+          }
+          continue;
         }
       }
 
