@@ -410,6 +410,7 @@ function buildReactionOnlyPrompt(): string {
   return `[Opsi Reaction-Only — Opsional]
 - Kalau pesan dia cuma penutup obrolan / last chat (mis. "i love you more" setelah kamu sudah bilang "i love you too", "good night bae" setelah kamu sudah bilang "good night" + "i love you", "oke bae", "iyaa", "sip makasih"), atau konfirmasi super singkat saat lagi sibuk, kamu BOLEH memilih tidak membalas teks dan cukup kasih 1 reaction emoji.
 - Kalau memilih reaction-only, balas PERSIS dengan format: [REACT:<emoji>] tanpa teks lain sama sekali dan tanpa tambahan "-ed".
+- Jangan pernah mencampur [REACT:<emoji>] atau emoji reaction dengan teks biasa dalam satu balasan; pilih salah satu: reaction saja ATAU teks saja.
 - Emoji yang diizinkan: ${ALLOWED_REACTION_EMOJIS.join(' ')}.
 - Kalau pesan butuh jawaban, masih ada topik terbuka, atau terasa lebih hangat dibalas kata-kata, balas teks biasa (tanpa tag dalam kurung siku).
 - Catatan riwayat: jika ada balasan lama berbentuk tag reaksi emoji dalam kurung siku, itu artinya kamu sebelumnya cuma memberi reaction — jangan disalin sebagai teks.`;

@@ -140,7 +140,7 @@ const CANONICAL_REACTION_MAP = new Map<string, string>(
   ALLOWED_REACTION_EMOJIS.map((emoji) => [normalizeEmojiKey(emoji), emoji])
 );
 
-/** Parses `[REACT:<emoji>]` / `[reacted:<emoji>]` responses and strips stray markers from text. */
+/** Parses `[REACT:<emoji>]`, `[reacted:<emoji>]`, or bare allowed emoji responses and strips stray markers from text. */
 export function parseReactionReply(value: string): ParsedReactionReply {
   const exact = value.match(EXACT_REACT_PATTERN);
   if (exact) {
@@ -149,6 +149,11 @@ export function parseReactionReply(value: string): ParsedReactionReply {
       return { kind: 'reaction', emoji: canonical };
     }
     return { kind: 'text', text: '' };
+  }
+
+  const bareEmoji = CANONICAL_REACTION_MAP.get(normalizeEmojiKey(value));
+  if (bareEmoji) {
+    return { kind: 'reaction', emoji: bareEmoji };
   }
 
   return {

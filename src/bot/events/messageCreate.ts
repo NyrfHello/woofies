@@ -43,6 +43,7 @@ import {
 } from '../../creatorCheckins.js';
 import { AiError, generateReply, type ChatMessage } from '../../ai/provider.js';
 import {
+  ALLOWED_REACTION_EMOJIS,
   getCreatorDmTypingDelayMs,
   getReactionDelayMs,
   getReplyDelayMs,
@@ -94,6 +95,62 @@ function getLastAssistantMessage(messages: ChatMessage[]): string | null {
     }
   }
   return null;
+}
+
+const CLOSING_ACK_TOKEN =
+  '(?:ok+e*y*a*|okay+|okaey+|okie+|sip+|siap+|iya+|ya+p?|yup+|yep+|yes+|yoi+|ho+h+|he+h+|makasih+|makasi+|thanks+|thank\\s+you+|thx|tengkyu|noted|baik(?:lah)?|ya\\s*udah|udah)';
+const CLOSING_FILLER_TOKEN =
+  '(?:deh|ya+|nih|kok|dong|banget|bae+|beb+|sayang+|sya+|sha+|masha|saa+)';
+const CLOSING_ACK_PATTERN = new RegExp(
+  `^${CLOSING_ACK_TOKEN}(?:\\s+${CLOSING_ACK_TOKEN})*(?:\\s+${CLOSING_FILLER_TOKEN})*$`,
+  'i'
+);
+const CLOSING_LOVE_PATTERN =
+  /^(?:(?:ok+e*y*a*|okay+|iya+|ya+|gn|good\s*night|nighty\s*night|sweet\s+dreams)(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))?[,\s]+)?(?:i\s+)?(?:love\s+(?:you|u)|luv\s+u)(?:\s+(?:too|more|so\s+much))?(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$/i;
+const CLOSING_GOODNIGHT_PATTERN =
+  /^(?:(?:ok+e*y*a*|okay+|iya+|ya+|ya\s*udah)(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))?[,\s]+)?(?:good\s*night|nighty\s*night|sweet\s+dreams|gn|selamat\s+tidur|met\s+tidur|(?:aku\s+)?(?:mau|pengen|otw)\s+(?:tidur|bobo)(?:\s+dulu)?|(?:tidur|bobo)\s+dulu)(?:\s+(?:ya+|deh|bae+|beb+|sayang+|sya+|sha+|masha|saa+))*(?:[,\s]+(?:i\s+)?(?:love\s+(?:you|u)|luv\s+u)(?:\s+(?:too|more|so\s+much))?)?(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$/i;
+const ASSISTANT_LOVE_PATTERN = /\b(?:love\s+(?:you|u)|luv\s+u)\b/i;
+
+function stripTrailingDecoration(text: string): string {
+  return text
+    .trim()
+    .replace(
+      /(?:\s*(?:[:;][)(pPdDoO3><|/\\]+|[>^<;=][wWoO_.-][><;=^]|[:;=]-?[)(pPdDoO]+|[^\p{L}\p{N}\s]+))+$/gu,
+      ''
+    )
+    .trim();
+}
+
+function isClosingLastChat(text: string, messages: ChatMessage[]): boolean {
+  const cleaned = stripTrailingDecoration(text);
+  if (!cleaned || cleaned.length > 60) {
+    return false;
+  }
+
+  const lastAssistant = getLastAssistantMessage(messages);
+  if (
+    lastAssistant &&
+    isGoodnightText(lastAssistant) &&
+    CLOSING_GOODNIGHT_PATTERN.test(cleaned)
+  ) {
+    return true;
+  }
+  if (
+    lastAssistant &&
+    ASSISTANT_LOVE_PATTERN.test(lastAssistant) &&
+    CLOSING_LOVE_PATTERN.test(cleaned)
+  ) {
+    return true;
+  }
+  return CLOSING_ACK_PATTERN.test(cleaned);
+}
+
+function pickReactionEmoji(): string | null {
+  const emojis: readonly string[] = ALLOWED_REACTION_EMOJIS;
+  if (emojis.length === 0) {
+    return null;
+  }
+  return emojis[Math.floor(Math.random() * emojis.length)];
 }
 
 function canAllowReactionOnly(
@@ -498,27 +555,18 @@ async function flushCreatorBurst(): Promise<void> {
           batch[0].silentHours,
           mood
         );
-        const response = await generateReply(prompt, {
-          creatorDm: true,
-          memoryNote: combinedMemoryNote,
-          moodNote: buildMoodPrompt(mood),
-          scheduleNote,
-          allowReactionOnly,
-        });
-        const parsed = parseReactionReply(response);
-
-        if (parsed.kind === 'reaction') {
-          if (!allowReactionOnly) {
-            logger.error('Ignored disallowed reaction-only AI reply');
-            continue;
-          }
+        const reactOnlyEmoji =
+          allowReactionOnly && isClosingLastChat(combinedText, prompt)
+            ? pickReactionEmoji()
+            : null;
+        if (reactOnlyEmoji) {
           if (!(await waitForCreatorQuietDelay(getReactionDelayMs(), version))) {
             creatorBurst.unshift(...batch);
             continue;
           }
           try {
-            await lastMessage.react(parsed.emoji);
-            const storedReaction = `[reacted: ${parsed.emoji}]`;
+            await lastMessage.react(reactOnlyEmoji);
+            const storedReaction = `[reacted: ${reactOnlyEmoji}]`;
             if (usesCreatorMemory) {
               saveCreatorMemoryTurn(combinedText, storedReaction);
             } else {
@@ -532,6 +580,20 @@ async function flushCreatorBurst(): Promise<void> {
           } catch {
             logger.error('Could not add Discord reaction');
           }
+          continue;
+        }
+
+        const response = await generateReply(prompt, {
+          creatorDm: true,
+          memoryNote: combinedMemoryNote,
+          moodNote: buildMoodPrompt(mood),
+          scheduleNote,
+          allowReactionOnly: false,
+        });
+        const parsed = parseReactionReply(response);
+
+        if (parsed.kind === 'reaction') {
+          logger.error('Ignored disallowed reaction-only AI reply');
           continue;
         }
 
