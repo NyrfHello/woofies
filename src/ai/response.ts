@@ -129,8 +129,8 @@ export type ParsedReactionReply =
   | { kind: 'reaction'; emoji: string }
   | { kind: 'text'; text: string };
 
-const EXACT_REACT_PATTERN = /^\s*\[REACT:\s*([^\]]+?)\s*\]\s*$/i;
-const ANY_REACT_TAG_PATTERN = /\[REACT:[^\]]*\]/gi;
+const EXACT_REACT_PATTERN = /^\s*\[REACT(?:ED)?:\s*([^\]]+?)\s*\]\s*$/i;
+const ANY_REACT_TAG_PATTERN = /\[REACT(?:ED)?:[^\]]*\]/gi;
 
 function normalizeEmojiKey(value: string): string {
   return value.trim().replace(/\uFE0F/g, '');
@@ -140,7 +140,7 @@ const CANONICAL_REACTION_MAP = new Map<string, string>(
   ALLOWED_REACTION_EMOJIS.map((emoji) => [normalizeEmojiKey(emoji), emoji])
 );
 
-/** Parses `[REACT:<emoji>]` responses and strips stray markers from text. */
+/** Parses `[REACT:<emoji>]` / `[reacted:<emoji>]` responses and strips stray markers from text. */
 export function parseReactionReply(value: string): ParsedReactionReply {
   const exact = value.match(EXACT_REACT_PATTERN);
   if (exact) {

@@ -24,7 +24,11 @@ import {
   isWithinSleepHours,
   nextSleepEndAt,
 } from './ai/schedule.js';
-import { splitReply, stretchEndingLetter } from './ai/response.js';
+import {
+  parseReactionReply,
+  splitReply,
+  stretchEndingLetter,
+} from './ai/response.js';
 
 const STATE_FILE = path.join(process.cwd(), 'data', 'creator-checkins.json');
 const AFTERNOON_RELEASE_WINDOW_MS = 40 * 60_000;
@@ -534,7 +538,11 @@ async function sendProactive(
       return;
     }
 
-    const rawText = splitReply(raw, PROACTIVE_MESSAGE_MAX_CHARS)
+    const parsed = parseReactionReply(raw);
+    const rawText = splitReply(
+      parsed.kind === 'text' ? parsed.text : '',
+      PROACTIVE_MESSAGE_MAX_CHARS
+    )
       .join(' ')
       .trim();
     if (!rawText) {

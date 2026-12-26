@@ -409,24 +409,25 @@ function buildPartnerNickGuard(messages: ChatMessage[]): string | null {
 function buildReactionOnlyPrompt(): string {
   return `[Opsi Reaction-Only — Opsional]
 - Kalau pesan dia cuma penutup obrolan / last chat (mis. "i love you more" setelah kamu sudah bilang "i love you too", "good night bae" setelah kamu sudah bilang "good night" + "i love you", "oke bae", "iyaa", "sip makasih"), atau konfirmasi super singkat saat lagi sibuk, kamu BOLEH memilih tidak membalas teks dan cukup kasih 1 reaction emoji.
-- Kalau memilih reaction-only, balas PERSIS dengan format: [REACT:<emoji>] tanpa teks lain sama sekali.
+- Kalau memilih reaction-only, balas PERSIS dengan format: [REACT:<emoji>] tanpa teks lain sama sekali dan tanpa tambahan "-ed".
 - Emoji yang diizinkan: ${ALLOWED_REACTION_EMOJIS.join(' ')}.
-- Kalau pesan butuh jawaban, masih ada topik terbuka, atau terasa lebih hangat dibalas kata-kata, balas teks biasa (tanpa [REACT:...]).
-- Catatan riwayat: "[reacted: <emoji>]" berarti balasanmu sebelumnya berupa reaction emoji saja; jangan pernah menulis teks "[reacted: ...]" sendiri.`;
+- Kalau pesan butuh jawaban, masih ada topik terbuka, atau terasa lebih hangat dibalas kata-kata, balas teks biasa (tanpa tag dalam kurung siku).
+- Catatan riwayat: jika ada balasan lama berbentuk tag reaksi emoji dalam kurung siku, itu artinya kamu sebelumnya cuma memberi reaction — jangan disalin sebagai teks.`;
 }
 
 function buildReactionHistoryNote(messages: ChatMessage[]): string | null {
   const hasReaction = messages.some(
     (message) =>
       message.role === 'assistant' &&
-      message.content.trim().startsWith('[reacted:')
+      /^\[react(?:ed)?:/i.test(message.content.trim())
   );
   if (!hasReaction) {
     return null;
   }
   return (
-    'Catatan riwayat: "[reacted: <emoji>]" berarti balasanmu sebelumnya cuma ' +
-    'reaction emoji; kali ini balas teks normal dan jangan tulis "[reacted: ...]".'
+    'Catatan riwayat: jika ada balasan lama berbentuk tag reaksi emoji dalam ' +
+    'kurung siku, itu berarti balasanmu sebelumnya cuma reaction emoji; kali ini ' +
+    'balas teks normal dan JANGAN pernah menulis [REACT:...] atau [reacted:...] sebagai teks.'
   );
 }
 

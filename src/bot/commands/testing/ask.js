@@ -31,6 +31,7 @@ import { generateReply, isAiConfigured } from '../../../ai/provider.js';
 import {
   getCreatorDmTypingDelayMs,
   getReplyDelayMs,
+  parseReactionReply,
   splitReply,
   stretchEndingLetter,
   wait,
@@ -130,7 +131,9 @@ export const askCommand = {
             { role: 'user', content: safeText },
           ], { creatorDm, memoryNote, moodNote, scheduleNote });
         }
-        const bubbles = splitReply(response, config.ai.maxReplyChars);
+        const parsed = parseReactionReply(response);
+        const cleanResponse = parsed.kind === 'text' ? parsed.text : '';
+        const bubbles = splitReply(cleanResponse, config.ai.maxReplyChars);
         if (!bubbles.length) {
           bubbles.push('hmm, i got a little stuck there. try asking me again? ^w^');
         }
