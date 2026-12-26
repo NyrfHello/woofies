@@ -256,11 +256,24 @@ export function shouldIgnoreWhileSleeping(): boolean {
   return Math.random() < SLEEP_IGNORE_CHANCE;
 }
 
+/** True during year-end break: Dec 18–31 (last 2 weeks) and Jan 1–5 (first 5 days) in WIB. */
+function isYearBreakDate(wib: Date): boolean {
+  const month = wib.getUTCMonth(); // 0 = Jan, 11 = Dec
+  const date = wib.getUTCDate();
+  return (month === 11 && date >= 18) || (month === 0 && date <= 5);
+}
+
+/** True when the WIB date uses the free/weekend schedule (Sat/Sun or year-end break). */
+function isFreeDayWib(wib: Date): boolean {
+  const day = wib.getUTCDay();
+  return day === 0 || day === 6 || isYearBreakDate(wib);
+}
+
 /**
  * Returns the daily creator-DM schedule state in WIB:
- * - `sleep`: every day 23:00–06:00
- * - `busy`: Mon–Fri 09:00–12:00 & 13:00–17:00
- * - `free`: all other hours and weekends
+ * - `sleep`: randomized each night (22:40–23:20 → 06:00–06:20)
+ * - `busy`: Mon–Fri 09:00–12:00 & 13:00–17:00 (excluding Dec 18–Jan 5 break)
+ * - `free`: all other hours, weekends, and Dec 18–Jan 5 break
  */
 export function getCurrentSchedule(now = Date.now()): ScheduleState {
   if (isWithinSleepHours(now)) {
@@ -268,13 +281,14 @@ export function getCurrentSchedule(now = Date.now()): ScheduleState {
   }
 
   const wib = getWibDate(now);
-  const day = wib.getUTCDay();
+  if (isFreeDayWib(wib)) {
+    return 'free';
+  }
   const hour = wib.getUTCHours();
-  const isWeekday = day >= 1 && day <= 5;
   const isBusyHour =
     (hour >= 9 && hour < 12) || (hour >= 13 && hour < BUSY_AFTERNOON_END_WIB_HOUR);
 
-  return isWeekday && isBusyHour ? 'busy' : 'free';
+  return isBusyHour ? 'busy' : 'free';
 }
 
 /** Returns Masya's WIB schedule, day phase, activity, and deterministic daily event. */
@@ -287,7 +301,7 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
   const hour = wib.getUTCHours();
   const minute = wib.getUTCMinutes();
   const timeFloat = hour + minute / 60;
-  const isWeekend = day === 0 || day === 6;
+  const isWeekend = isFreeDayWib(wib);
   const dateKey = `${year}-${month}-${date}`;
   const dayName = DAY_NAMES_ID[day] ?? '';
   const timeWib = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} WIB`;
