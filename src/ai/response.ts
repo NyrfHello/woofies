@@ -1,14 +1,69 @@
 const MAX_BUBBLES = 4;
 const MIN_BUBBLE_CHARS = 16;
+const CREATOR_MIN_BUBBLE_CHARS = 8;
 const COMMA_SPLIT_MIN_TOTAL = 42;
 const MAX_SINGLE_BUBBLE_CHARS = 1900;
 
-const EMOTICON_ONLY_PATTERN = /^[:;^><=xXwWoOpPdDvVuU_\-~()[\].,!?/\s]+$/;
+const EMOTICON_ONLY_PATTERN = /^[:;^><=xXwWoOpPdDvVuU_\-~()[\].,!?/*\s]+$/;
 const LIST_FORMAT_PATTERN = /^\s*(?:[-*]|\d+\.)\s/m;
+const EMOTICON_TOKEN_SOURCE =
+  '(?:[:;]-?[)(pPdDoO3><|\\/\\\\*]+|[>^<;=~][wWoO_.-][><;=^~])';
+const MID_SENTENCE_EMOTICON_SPLIT_PATTERN = new RegExp(
+  `((?<=\\s)${EMOTICON_TOKEN_SOURCE}[.,]*)[ \\t]+(?!${EMOTICON_TOKEN_SOURCE}(?:\\s|$))(?=\\S)`,
+  'g'
+);
+const SENTENCE_SPLIT_PATTERN = new RegExp(
+  `(?<!\\b(?:dr|mr|ms|mrs|st|no|jl|pt|cv|dll|dsb|dst)[.])(?<=[.!?])\\s+(?!${EMOTICON_TOKEN_SOURCE}(?:\\s|$))`,
+  'i'
+);
+const PROTECTED_CODE_OR_URL_PATTERN = /(`[^`]*`|https?:\/\/\S+)/g;
+const PROTECTED_CASUAL_PUNCT_PATTERN = new RegExp(
+  `(\`[^\`]*\`|https?:\\/\\/\\S*[^\\s.,]|:[a-zA-Z0-9_+-]+:|<[^>]+>|${EMOTICON_TOKEN_SOURCE})`,
+  'g'
+);
 
-function isOrphanPart(text: string): boolean {
+export interface SplitReplyOptions {
+  /** Uses creator-DM chat bubble style: emoticon splits, shorter bubbles, no comma splits, and no casual commas/periods. */
+  creatorStyle?: boolean;
+}
+
+function isOrphanPart(text: string, minChars = MIN_BUBBLE_CHARS): boolean {
   const trimmed = text.trim();
-  return trimmed.length < MIN_BUBBLE_CHARS || EMOTICON_ONLY_PATTERN.test(trimmed);
+  return trimmed.length < minChars || EMOTICON_ONLY_PATTERN.test(trimmed);
+}
+
+/** Splits a line after mid-sentence emoticons while leaving inline code and URLs intact. */
+function splitAfterEmoticons(line: string): string[] {
+  const marked = line
+    .split(PROTECTED_CODE_OR_URL_PATTERN)
+    .map((segment, index) =>
+      index % 2 === 1
+        ? segment
+        : segment.replace(MID_SENTENCE_EMOTICON_SPLIT_PATTERN, '$1\n')
+    )
+    .join('');
+
+  return marked
+    .split('\n')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/** Removes casual commas and periods outside code, URLs, domains, decimals, and emoticons. */
+function stripCasualPunctuation(text: string): string {
+  return text
+    .split(PROTECTED_CASUAL_PUNCT_PATTERN)
+    .map((segment, index) => {
+      if (index % 2 === 1) {
+        return segment;
+      }
+      return segment
+        .replace(/(?<!\d),(?!\d)[ \t]*/g, ' ')
+        .replace(/(?<!\/)\.+(?![\p{L}\p{N}/])/gu, '');
+    })
+    .join('')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 /** Avoids cutting inside a UTF-16 surrogate pair when slicing text. */
@@ -107,7 +162,11 @@ function truncateSafely(value: string, maxChars: number): string {
 }
 
 /** Cleans provider output and makes up to four natural Discord message bubbles. */
-export function splitReply(value: string, maxChars: number): string[] {
+export function splitReply(
+  value: string,
+  maxChars: number,
+  options: SplitReplyOptions = {}
+): string[] {
   const text = truncateSafely(
     value
       .replace(/@(everyone|here)/gi, '@\u200b$1')
@@ -123,20 +182,23 @@ export function splitReply(value: string, maxChars: number): string[] {
     return chunkLongText(text, MAX_SINGLE_BUBBLE_CHARS);
   }
 
+  const creatorStyle = Boolean(options.creatorStyle);
+  const minBubbleChars = creatorStyle ? CREATOR_MIN_BUBBLE_CHARS : MIN_BUBBLE_CHARS;
+
   const rawParts = text
     .split(/\n+/)
-    .flatMap((line) =>
-      line
-        .trim()
-        .split(
-          /(?<!\b(?:dr|mr|ms|mrs|st|no|jl|pt|cv|dll|dsb|dst)[.])(?<=[.!?])\s+/i
-        )
-    )
-    .flatMap((part) => splitOnBalancedComma(part.trim()))
+    .flatMap((line) => (creatorStyle ? splitAfterEmoticons(line.trim()) : [line.trim()]))
+    .flatMap((line) => line.split(SENTENCE_SPLIT_PATTERN))
+    .flatMap((part) => (creatorStyle ? [part.trim()] : splitOnBalancedComma(part.trim())))
+    .map((part) => (creatorStyle ? stripCasualPunctuation(part) : part))
     .filter(Boolean);
 
-  if (rawParts.length <= 1) {
-    return chunkLongText(text, MAX_SINGLE_BUBBLE_CHARS);
+  if (rawParts.length === 0) {
+    return [];
+  }
+
+  if (rawParts.length === 1) {
+    return chunkLongText(rawParts[0], MAX_SINGLE_BUBBLE_CHARS);
   }
 
   // Merge tiny pieces or standalone emoticons so they don't become awkward bubbles.
@@ -144,12 +206,17 @@ export function splitReply(value: string, maxChars: number): string[] {
   for (let index = 0; index < rawParts.length; index += 1) {
     let part = rawParts[index];
 
-    while (isOrphanPart(part) && index + 1 < rawParts.length) {
+    if (EMOTICON_ONLY_PATTERN.test(part.trim()) && bubbles.length > 0) {
+      bubbles[bubbles.length - 1] = `${bubbles[bubbles.length - 1]} ${part}`;
+      continue;
+    }
+
+    while (isOrphanPart(part, minBubbleChars) && index + 1 < rawParts.length) {
       index += 1;
       part = `${part} ${rawParts[index]}`;
     }
 
-    if (isOrphanPart(part) && bubbles.length > 0) {
+    if (isOrphanPart(part, minBubbleChars) && bubbles.length > 0) {
       bubbles[bubbles.length - 1] = `${bubbles[bubbles.length - 1]} ${part}`;
     } else {
       bubbles.push(part);

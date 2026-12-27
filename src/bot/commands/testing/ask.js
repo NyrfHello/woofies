@@ -133,11 +133,21 @@ export const askCommand = {
         }
         const parsed = parseReactionReply(response);
         const cleanResponse = parsed.kind === 'text' ? parsed.text : '';
-        const bubbles = splitReply(cleanResponse, config.ai.maxReplyChars);
+        const bubbles = splitReply(
+          cleanResponse,
+          config.ai.maxReplyChars,
+          creatorDm && !isUrgentOrSeriousText(safeText)
+            ? { creatorStyle: true }
+            : undefined
+        );
         if (!bubbles.length) {
           bubbles.push('hmm, i got a little stuck there. try asking me again? ^w^');
         }
-        if (creatorDm && !isUrgentOrSeriousText(safeText)) {
+        if (
+          creatorDm &&
+          !isUrgentOrSeriousText(safeText) &&
+          Math.random() < 0.65
+        ) {
           bubbles[bubbles.length - 1] = stretchEndingLetter(
             bubbles[bubbles.length - 1]
           );

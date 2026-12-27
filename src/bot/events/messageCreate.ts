@@ -187,7 +187,12 @@ function isClosingLastChat(text: string, messages: ChatMessage[]): boolean {
   return CLOSING_ACK_PATTERN.test(cleaned);
 }
 
+const CREATOR_STRETCH_CHANCE = 0.65;
+
 function stretchCreatorBubbles(chunks: string[]): void {
+  if (Math.random() >= CREATOR_STRETCH_CHANCE) {
+    return;
+  }
   for (let index = 0; index < chunks.length; index += 1) {
     chunks[index] =
       index === chunks.length - 1
@@ -593,12 +598,15 @@ async function deliverPendingSleepReply(
         parsed = parseReactionReply(response);
       }
       const text = parsed.kind === 'text' ? parsed.text : '';
-      chunks = splitReply(text, config.ai.maxReplyChars);
+      const isUrgent = isUrgentOrSeriousText(combinedText);
+      chunks = splitReply(text, config.ai.maxReplyChars, {
+        creatorStyle: !isUrgent,
+      });
       if (!chunks.length) {
         logger.error('Deferred sleep reply was empty');
         return { status: 'retry' };
       }
-      if (!isUrgentOrSeriousText(combinedText)) {
+      if (!isUrgent) {
         stretchCreatorBubbles(chunks);
       }
     }
@@ -810,7 +818,9 @@ async function flushCreatorBurst(): Promise<void> {
           throw new AiError('AI returned empty text reply', undefined, false);
         }
 
-        const chunks = splitReply(parsed.text, config.ai.maxReplyChars);
+        const chunks = splitReply(parsed.text, config.ai.maxReplyChars, {
+          creatorStyle: !isUrgent,
+        });
         if (!chunks.length) throw new Error('Empty AI response');
         if (!isUrgent) {
           stretchCreatorBubbles(chunks);

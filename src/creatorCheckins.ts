@@ -541,7 +541,8 @@ async function sendProactive(
     const parsed = parseReactionReply(raw);
     const rawText = splitReply(
       parsed.kind === 'text' ? parsed.text : '',
-      PROACTIVE_MESSAGE_MAX_CHARS
+      PROACTIVE_MESSAGE_MAX_CHARS,
+      { creatorStyle: true }
     )
       .join(' ')
       .trim();
@@ -550,7 +551,7 @@ async function sendProactive(
       resetAfterFailedCycle();
       return;
     }
-    const text = stretchEndingLetter(rawText);
+    const text = Math.random() < 0.65 ? stretchEndingLetter(rawText) : rawText;
 
     const creator = await client.users.fetch(config.creatorUserId);
     await creator.send({
