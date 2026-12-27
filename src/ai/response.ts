@@ -203,6 +203,40 @@ function truncateSafely(value: string, maxChars: number): string {
   return result;
 }
 
+const REDUPLICATION_PATTERN =
+  /(?<![\p{L}\p{N}_/'-])([a-zA-Z]{3,})-\1(an|in|nya|ku|mu)?(?![\p{L}\p{N}_/'-])(?!\.[\p{L}\p{N}])/giu;
+const REDUPLICATION_EXCLUDED_WORDS = new Set(['win', 'bye', 'boo']);
+
+/** Shortens exact Indonesian reduplicated words (e.g. "kapan-kapan" -> "kapan2", "males-malesan" -> "males2an") outside code, URLs, and tags. */
+export function shortenReduplication(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || !trimmed.includes('-') || shouldSkipStretch(trimmed)) {
+    return value;
+  }
+
+  return trimmed
+    .split(PROTECTED_CASUAL_PUNCT_PATTERN)
+    .map((segment, index) => {
+      if (index % 2 === 1) {
+        return segment;
+      }
+      return segment.replace(
+        REDUPLICATION_PATTERN,
+        (match, word: string, suffix = '') => {
+          const lower = word.toLowerCase();
+          if (
+            word === word.toUpperCase() ||
+            REDUPLICATION_EXCLUDED_WORDS.has(lower)
+          ) {
+            return match;
+          }
+          return `${word}2${suffix}`;
+        }
+      );
+    })
+    .join('');
+}
+
 /** Cleans provider output and makes up to four natural Discord message bubbles. */
 export function splitReply(
   value: string,
@@ -236,7 +270,11 @@ export function splitReply(
         ? splitOnBalancedComma(part.trim(), minBubbleChars, 0, true)
         : splitOnBalancedComma(part.trim())
     )
-    .map((part) => (creatorStyle ? stripCasualPunctuation(part) : part))
+    .map((part) =>
+      creatorStyle
+        ? shortenReduplication(stripCasualPunctuation(part))
+        : part
+    )
     .filter(Boolean);
 
   if (rawParts.length === 0) {
