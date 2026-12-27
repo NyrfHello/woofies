@@ -21,10 +21,31 @@ const PROTECTED_CASUAL_PUNCT_PATTERN = new RegExp(
   `(\`[^\`]*\`|https?:\\/\\/\\S*[^\\s.,]|:[a-zA-Z0-9_+-]+:|<[^>]+>|${EMOTICON_TOKEN_SOURCE})`,
   'g'
 );
+const AFFECTIONATE_PHRASE_SOURCE =
+  '(?:(?:i\\s+)?(?:love|luv)\\s+(?:you+|u)(?:\\s+(?:too+|more|so\\s+much))?|(?:i\\s+)?miss\\s+(?:you+|u)(?:\\s+(?:too+|so\\s+much))?|sweet\\s+dreams|good\\s+morning|good\\s+night|nighty\\s+night|rest\\s+well|sleep\\s+(?:well|tight)|take\\s+care|have\\s+a\\s+(?:great|nice)\\s+day|(?:aku\\s+)?(?:kangen|sayang)(?:\\s+(?:kamu|banget))?)';
+const VOCATIVE_SOURCE =
+  '(?:bae+|beb+|sayang+|sayangku|baby+|darling+|honey+|cintaku|sya+|sha+|masha|saa+)';
+const AFFECTIONATE_VOCATIVE_END_PATTERN = new RegExp(
+  `(?:^|\\s)(${AFFECTIONATE_PHRASE_SOURCE}(?:(?:,\\s+|\\s+)${VOCATIVE_SOURCE})?\\.?(?:\\s+${EMOTICON_TOKEN_SOURCE})*)$`,
+  'i'
+);
 
 export interface SplitReplyOptions {
-  /** Uses creator-DM chat bubble style: emoticon splits, shorter bubbles, no comma splits, and no casual commas/periods. */
+  /** Uses creator-DM chat bubble style: emoticon/clause-comma splits, shorter bubbles, and no casual commas/periods (except affectionate vocatives). */
   creatorStyle?: boolean;
+}
+
+/** Splits off a trailing affectionate phrase with vocative comma (e.g. "i love you, bae.") so its comma and period stay intact. */
+function splitAffectionateVocativeSuffix(text: string): { head: string; tail: string } {
+  const match = AFFECTIONATE_VOCATIVE_END_PATTERN.exec(text);
+  if (!match) {
+    return { head: text, tail: '' };
+  }
+  const tail = match[1];
+  return {
+    head: text.slice(0, text.length - tail.length),
+    tail,
+  };
 }
 
 function isOrphanPart(text: string, minChars = MIN_BUBBLE_CHARS): boolean {
@@ -49,9 +70,10 @@ function splitAfterEmoticons(line: string): string[] {
     .filter(Boolean);
 }
 
-/** Removes casual commas and periods outside code, URLs, domains, decimals, and emoticons. */
+/** Removes casual commas and periods outside code, URLs, domains, decimals, emoticons, and affectionate vocatives. */
 function stripCasualPunctuation(text: string): string {
-  return text
+  const { head, tail } = splitAffectionateVocativeSuffix(text);
+  const cleanHead = head
     .split(PROTECTED_CASUAL_PUNCT_PATTERN)
     .map((segment, index) => {
       if (index % 2 === 1) {
@@ -64,6 +86,11 @@ function stripCasualPunctuation(text: string): string {
     .join('')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
+
+  if (!tail) {
+    return cleanHead;
+  }
+  return cleanHead ? `${cleanHead} ${tail}` : tail;
 }
 
 /** Avoids cutting inside a UTF-16 surrogate pair when slicing text. */
@@ -105,12 +132,20 @@ function chunkLongText(text: string, limit: number): string[] {
   return chunks.filter(Boolean);
 }
 
-/** Splits one long comma-joined clause near the middle without leaving short orphans. */
-function splitOnBalancedComma(text: string): string[] {
-  if (text.length < COMMA_SPLIT_MIN_TOTAL || !text.includes(', ')) {
+/** Splits one comma-joined clause near the middle without leaving short orphans or breaking inline code/affectionate vocatives. */
+function splitOnBalancedComma(
+  text: string,
+  minBubbleChars = MIN_BUBBLE_CHARS,
+  minTotal = COMMA_SPLIT_MIN_TOTAL,
+  preserveAffectionate = false
+): string[] {
+  if (text.length < minTotal || !text.includes(', ')) {
     return [text];
   }
 
+  const protectedFrom = preserveAffectionate
+    ? splitAffectionateVocativeSuffix(text).head.length
+    : text.length;
   const midpoint = text.length / 2;
   let bestIndex = -1;
   let bestDistance = Infinity;
@@ -120,14 +155,21 @@ function splitOnBalancedComma(text: string): string[] {
     const commaIndex = text.indexOf(', ', searchFrom);
     if (commaIndex === -1) break;
 
-    const left = text.slice(0, commaIndex).trim();
-    const right = text.slice(commaIndex + 2).trim();
+    const backticksBefore = (text.slice(0, commaIndex).match(/`/g) ?? []).length;
+    const insideInlineCode = backticksBefore % 2 === 1;
+    if (!insideInlineCode && commaIndex < protectedFrom) {
+      const left = text.slice(0, commaIndex).trim();
+      const right = text.slice(commaIndex + 2).trim();
 
-    if (!isOrphanPart(left) && !isOrphanPart(right)) {
-      const distance = Math.abs(commaIndex - midpoint);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        bestIndex = commaIndex;
+      if (
+        !isOrphanPart(left, minBubbleChars) &&
+        !isOrphanPart(right, minBubbleChars)
+      ) {
+        const distance = Math.abs(commaIndex - midpoint);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = commaIndex;
+        }
       }
     }
 
@@ -189,7 +231,11 @@ export function splitReply(
     .split(/\n+/)
     .flatMap((line) => (creatorStyle ? splitAfterEmoticons(line.trim()) : [line.trim()]))
     .flatMap((line) => line.split(SENTENCE_SPLIT_PATTERN))
-    .flatMap((part) => (creatorStyle ? [part.trim()] : splitOnBalancedComma(part.trim())))
+    .flatMap((part) =>
+      creatorStyle
+        ? splitOnBalancedComma(part.trim(), minBubbleChars, 0, true)
+        : splitOnBalancedComma(part.trim())
+    )
     .map((part) => (creatorStyle ? stripCasualPunctuation(part) : part))
     .filter(Boolean);
 
