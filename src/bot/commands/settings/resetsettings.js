@@ -17,14 +17,10 @@ export const resetSettingsCommand = {
   data: new SlashCommandBuilder()
     .setName('resetsettings')
     .setDescription('Reset bot settings back to .env defaults')
-    .setIntegrationTypes(
-      ApplicationIntegrationType.GuildInstall,
-      ApplicationIntegrationType.UserInstall
-    )
+    .setIntegrationTypes(ApplicationIntegrationType.GuildInstall)
     .setContexts(
       InteractionContextType.Guild,
-      InteractionContextType.BotDM,
-      InteractionContextType.PrivateChannel
+      InteractionContextType.BotDM
     ),
 
   async execute(interaction) {
@@ -48,6 +44,7 @@ export const resetSettingsCommand = {
         `- Creator check-ins: ${settings.creatorCheckinsEnabled ? 'enabled' : 'disabled'}`,
       ].join('\n'),
       flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
     });
   },
 };

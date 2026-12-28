@@ -15,14 +15,10 @@ export const resetStatsCommand = {
   data: new SlashCommandBuilder()
     .setName('resetstats')
     .setDescription('Reset anonymous usage stats and error history')
-    .setIntegrationTypes(
-      ApplicationIntegrationType.GuildInstall,
-      ApplicationIntegrationType.UserInstall
-    )
+    .setIntegrationTypes(ApplicationIntegrationType.GuildInstall)
     .setContexts(
       InteractionContextType.Guild,
-      InteractionContextType.BotDM,
-      InteractionContextType.PrivateChannel
+      InteractionContextType.BotDM
     ),
 
   async execute(interaction) {

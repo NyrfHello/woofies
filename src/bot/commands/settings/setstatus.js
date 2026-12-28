@@ -16,19 +16,16 @@ export const setStatusCommand = {
   data: new SlashCommandBuilder()
     .setName('setstatus')
     .setDescription('Change the bot custom status text')
-    .setIntegrationTypes(
-      ApplicationIntegrationType.GuildInstall,
-      ApplicationIntegrationType.UserInstall
-    )
+    .setIntegrationTypes(ApplicationIntegrationType.GuildInstall)
     .setContexts(
       InteractionContextType.Guild,
-      InteractionContextType.BotDM,
-      InteractionContextType.PrivateChannel
+      InteractionContextType.BotDM
     )
     .addStringOption((option) =>
       option
         .setName('text')
         .setDescription('New status text (1-128 characters)')
+        .setMaxLength(128)
         .setRequired(true)
     ),
 
@@ -37,7 +34,10 @@ export const setStatusCommand = {
       return;
     }
 
-    const text = interaction.options.getString('text', true).trim();
+    const text = interaction.options
+      .getString('text', true)
+      .replace(/[\r\n\u0000-\u001f\u007f]+/g, ' ')
+      .trim();
 
     if (text.length < 1 || text.length > 128) {
       await interaction.reply({
@@ -63,6 +63,7 @@ export const setStatusCommand = {
     await interaction.reply({
       content: `Bot status updated to: ${text}`,
       flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
     });
   },
 };

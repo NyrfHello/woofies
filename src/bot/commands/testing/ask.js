@@ -2,9 +2,14 @@ import {
   ApplicationIntegrationType,
   ChannelType,
   InteractionContextType,
+  MessageFlags,
   SlashCommandBuilder,
 } from 'discord.js';
 import { config } from '../../../config.js';
+import {
+  releaseAiRequest,
+  reserveAiRequest,
+} from '../../../creator/dmEngine.js';
 import {
   getConversationHistory,
   rememberConversationTurn,
@@ -37,6 +42,16 @@ import {
   wait,
 } from '../../../ai/response.js';
 import { recordAiFailure, recordAiReply } from '../../../stats.js';
+
+function clampDiscordChars(text, limit = 2000) {
+  if (text.length <= limit) return text;
+  let end = limit;
+  const code = text.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) {
+    end -= 1;
+  }
+  return text.slice(0, end);
+}
 
 /**
  * /ask
@@ -73,31 +88,53 @@ export const askCommand = {
         return;
       }
 
-      await interaction.deferReply();
-      const safeText = messageText
-        .replace(/https?:\/\/\S+/gi, '[link removed]')
-        .replace(/<@!?\d+>|<@&\d+>|<#\d+>/g, '[mention removed]')
-        .replace(/@everyone|@here/gi, '[mention removed]');
-      const isGroupDm = interaction.channel?.type === ChannelType.GroupDM;
+      const channel = interaction.channel;
+      const isNsfw = channel?.isThread?.()
+        ? Boolean(channel.parent?.nsfw)
+        : Boolean(channel && 'nsfw' in channel && channel.nsfw);
+      if (isNsfw) {
+        await interaction.reply({
+          content: "i can't chat in nsfw channels :c",
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      const isGroupDm = channel?.type === ChannelType.GroupDM;
+      const isBotDm = interaction.context === InteractionContextType.BotDM;
       const conversationKey = interaction.guildId
         ? `${interaction.guildId}:${interaction.channelId}:${interaction.user.id}`
         : isGroupDm
           ? `group-dm:${interaction.channelId}:${interaction.user.id}`
-          : `dm:${interaction.user.id}`;
-      const creatorDm =
-        interaction.channel?.type === ChannelType.DM &&
-        isCreatorUser(interaction.user.id);
-      const lastCreatorMessageAt = creatorDm ? getLastCreatorMessageAt() : 0;
-      const silentHours = creatorDm ? getCreatorSilentHours() : 0;
-      if (creatorDm) {
-        noteCreatorMessage(safeText);
-      }
-      const creatorPrompt =
-        creatorDm && isCreatorMemoryEnabled()
-          ? buildCreatorMemoryPrompt(safeText)
-          : null;
+          : isBotDm
+            ? `dm:${interaction.user.id}`
+            : `private-dm:${interaction.channelId}:${interaction.user.id}`;
+      // Strictly require BotDM context so third-party PrivateChannel DMs never leak creator mode.
+      const creatorDm = isBotDm && isCreatorUser(interaction.user.id);
 
+      if (!reserveAiRequest(interaction.user.id, conversationKey)) {
+        await interaction.reply({
+          content: 'slow down a little bit, try again in a few seconds :>',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      let deferred = false;
+      let sentCount = 0;
       try {
+        await interaction.deferReply();
+        deferred = true;
+        const safeText = messageText
+          .replace(/https?:\/\/\S+/gi, '[link removed]')
+          .replace(/<@!?\d+>|<@&\d+>|<#\d+>/g, '[mention removed]')
+          .replace(/@everyone|@here/gi, '[mention removed]');
+        const lastCreatorMessageAt = creatorDm ? getLastCreatorMessageAt() : 0;
+        const silentHours = creatorDm ? getCreatorSilentHours() : 0;
+        const creatorPrompt =
+          creatorDm && isCreatorMemoryEnabled()
+            ? buildCreatorMemoryPrompt(safeText)
+            : null;
         if (creatorDm) {
           await wait(getCreatorDmTypingDelayMs());
         }
@@ -140,29 +177,31 @@ export const askCommand = {
             ? { creatorStyle: true }
             : undefined
         );
-        if (!bubbles.length) {
+        const isFallback = bubbles.length === 0;
+        if (isFallback) {
           bubbles.push('hmm, i got a little stuck there. try asking me again? ^w^');
-        }
-        if (
+        } else if (
           creatorDm &&
           !isUrgentOrSeriousText(safeText) &&
+          bubbles[bubbles.length - 1].length <= 1900 &&
           Math.random() < 0.65
         ) {
           bubbles[bubbles.length - 1] = stretchEndingLetter(
             bubbles[bubbles.length - 1]
           );
         }
-        const reply = bubbles.join('\n');
+        const finalBubbles = bubbles.map((bubble) => clampDiscordChars(bubble, 2000));
+        const reply = finalBubbles.join('\n');
 
-        for (let index = 0; index < bubbles.length; index += 1) {
+        for (let index = 0; index < finalBubbles.length; index += 1) {
           await new Promise((resolve) =>
             setTimeout(
               resolve,
-              getReplyDelayMs(bubbles[index].length, config.ai.maxReplyChars)
+              getReplyDelayMs(finalBubbles[index].length, config.ai.maxReplyChars)
             )
           );
           const replyOptions = {
-            content: bubbles[index],
+            content: finalBubbles[index],
             allowedMentions: { parse: [] },
           };
           if (index === 0) {
@@ -170,19 +209,38 @@ export const askCommand = {
           } else {
             await interaction.followUp(replyOptions);
           }
+          sentCount += 1;
         }
 
-        if (creatorPrompt) {
-          saveCreatorMemoryTurn(safeText, reply);
-        } else {
-          rememberConversationTurn(conversationKey, safeText, reply);
+        if (!isFallback) {
+          if (creatorDm) {
+            noteCreatorMessage(safeText);
+          }
+          if (creatorPrompt) {
+            saveCreatorMemoryTurn(safeText, reply);
+          } else {
+            rememberConversationTurn(conversationKey, safeText, reply);
+          }
+          recordAiReply();
         }
-        recordAiReply();
       } catch {
         recordAiFailure();
-        await interaction.editReply(
-          'my ai service is having trouble right now. please try again in a little bit.'
-        );
+        if (!deferred) {
+          return;
+        }
+        const errorText =
+          'my ai service is having trouble right now. please try again in a little bit.';
+        try {
+          if (sentCount === 0) {
+            await interaction.editReply(errorText);
+          } else {
+            await interaction.followUp({ content: errorText, flags: MessageFlags.Ephemeral });
+          }
+        } catch {
+          // Ignore follow-up errors after partial send.
+        }
+      } finally {
+        releaseAiRequest();
       }
       return;
     }
