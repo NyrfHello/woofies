@@ -27,7 +27,9 @@ export const inviteCommand = {
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     const appId = interaction.applicationId;
     const permissions =
-      PermissionFlagsBits.ViewChannel | PermissionFlagsBits.SendMessages;
+      PermissionFlagsBits.ViewChannel |
+      PermissionFlagsBits.SendMessages |
+      PermissionFlagsBits.SendMessagesInThreads;
 
     const userInstallUrl =
       `https://discord.com/oauth2/authorize?client_id=${appId}` +

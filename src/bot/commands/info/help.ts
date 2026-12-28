@@ -151,6 +151,7 @@ export const helpCommand = {
       option
         .setName('command')
         .setDescription('Show details for one command, e.g. ask')
+        .setMaxLength(64)
         .setRequired(false)
     ),
 
@@ -165,9 +166,10 @@ export const helpCommand = {
       const command = commandMap.get(requested);
 
       if (!command) {
-        await interaction.reply(
-          `Unknown command \`/${requested}\`. Use \`/help\` to see every command.`
-        );
+        await interaction.reply({
+          content: `Unknown command \`/${requested}\`. Use \`/help\` to see every command.`,
+          allowedMentions: { parse: [] },
+        });
         return;
       }
 

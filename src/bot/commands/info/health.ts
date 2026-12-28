@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
+import { isCreatorUser } from '../../../ai/creatorChat.js';
 import { isAiConfigured } from '../../../ai/provider.js';
 import { settings } from '../../../settings.js';
 import { formatLastError, stats } from '../../../stats.js';
@@ -27,16 +28,22 @@ export const healthCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.reply(
-      [
+    const isCreator = isCreatorUser(interaction.user.id);
+    await interaction.reply({
+      content: [
         '**Woofies health**',
         `- Discord connection: online (${interaction.client.ws.ping}ms)`,
         `- AI chat: ${isAiConfigured() ? 'configured' : 'off / not configured'}`,
-        `- Creator check-ins: ${settings.creatorCheckinsEnabled ? 'enabled' : 'disabled'}`,
-        `- AI replies: ${stats.aiReplies}`,
-        `- AI failures: ${stats.aiFailures}`,
-        `- Last error: ${formatLastError()}`,
-      ].join('\n')
-    );
+        ...(isCreator
+          ? [
+              `- Creator check-ins: ${settings.creatorCheckinsEnabled ? 'enabled' : 'disabled'}`,
+              `- AI replies: ${stats.aiReplies}`,
+              `- AI failures: ${stats.aiFailures}`,
+            ]
+          : []),
+        `- Last error: ${formatLastError(!isCreator)}`,
+      ].join('\n'),
+      allowedMentions: { parse: [] },
+    });
   },
 };

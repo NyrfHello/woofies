@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
+import { isCreatorUser } from '../../../ai/creatorChat.js';
 import { isAiConfigured } from '../../../ai/provider.js';
 import { formatLastError, stats } from '../../../stats.js';
 import { settings } from '../../../settings.js';
@@ -27,19 +28,25 @@ export const statusCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.reply(
-      [
-        '**Woofies status**',
-        `- AI chat: ${isAiConfigured() ? 'configured' : 'off / not configured'}`,
-        `- Creator check-ins: ${settings.creatorCheckinsEnabled ? 'enabled' : 'disabled'}`,
-        `- Custom status: ${settings.statusText}`,
-        `- AI replies: ${stats.aiReplies}`,
-        `- AI failures: ${stats.aiFailures}`,
-        `- Last error: ${formatLastError()}`,
-        '',
-        'Admins can change settings with `/setstatus`, `/resetstats`, and',
-        '`/resetsettings`. Use `/logs` and `/errors` for anonymous stats.',
-      ].join('\n')
-    );
+    const isCreator = isCreatorUser(interaction.user.id);
+    const lines = [
+      '**Woofies status**',
+      `- AI chat: ${isAiConfigured() ? 'configured' : 'off / not configured'}`,
+      ...(isCreator
+        ? [
+            `- Creator check-ins: ${settings.creatorCheckinsEnabled ? 'enabled' : 'disabled'}`,
+            `- AI replies: ${stats.aiReplies}`,
+            `- AI failures: ${stats.aiFailures}`,
+          ]
+        : []),
+      `- Custom status: ${settings.statusText}`,
+      `- Last error: ${formatLastError(!isCreator)}`,
+      '',
+      'Use `/logs` and `/errors` for anonymous stats.',
+    ];
+    await interaction.reply({
+      content: lines.join('\n'),
+      allowedMentions: { parse: [] },
+    });
   },
 };

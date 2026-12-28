@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
+import { isCreatorUser } from '../../../ai/creatorChat.js';
 import { formatLastError, stats } from '../../../stats.js';
 
 /**
@@ -25,8 +26,9 @@ export const logsCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+    const isCreator = isCreatorUser(interaction.user.id);
     const usage = Object.entries(stats.commandUsage)
-      .filter(([, count]) => count > 0)
+      .filter(([name, count]) => count > 0 && (isCreator || name !== 'creatorconf'))
       .sort((a, b) => b[1] - a[1]);
 
     const totalCommands = usage.reduce((sum, [, count]) => sum + count, 0);
@@ -40,9 +42,13 @@ export const logsCommand = {
       `- Stats since: ${sinceText}`,
       `- Servers bot is in: ${interaction.client.guilds.cache.size}`,
       `- Commands used: ${totalCommands}`,
-      `- AI replies: ${stats.aiReplies}`,
-      `- AI failures: ${stats.aiFailures}`,
-      `- Last error: ${formatLastError()}`,
+      ...(isCreator
+        ? [
+            `- AI replies: ${stats.aiReplies}`,
+            `- AI failures: ${stats.aiFailures}`,
+          ]
+        : []),
+      `- Last error: ${formatLastError(!isCreator)}`,
       '',
       '**Command usage**',
       ...(usage.length > 0
@@ -50,6 +56,9 @@ export const logsCommand = {
         : ['No commands used yet.']),
     ];
 
-    await interaction.reply(lines.join('\n'));
+    await interaction.reply({
+      content: lines.join('\n'),
+      allowedMentions: { parse: [] },
+    });
   },
 };

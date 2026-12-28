@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
+import { isCreatorUser } from '../../../ai/creatorChat.js';
 import { stats } from '../../../stats.js';
 
 /**
@@ -27,6 +28,7 @@ export const commandStatsCommand = {
       option
         .setName('command')
         .setDescription('Command name, e.g. ask or ping')
+        .setMaxLength(64)
         .setRequired(true)
     ),
 
@@ -37,24 +39,29 @@ export const commandStatsCommand = {
       .replace(/^\//, '')
       .toLowerCase();
 
-    const uses = stats.commandUsage[name] ?? 0;
-    const total = Object.values(stats.commandUsage).reduce(
-      (sum, count) => sum + count,
-      0
-    );
+    const isCreator = isCreatorUser(interaction.user.id);
+    const hidden = !isCreator && name === 'creatorconf';
+    const uses =
+      !hidden && Object.hasOwn(stats.commandUsage, name)
+        ? stats.commandUsage[name]
+        : 0;
+    const total = Object.entries(stats.commandUsage)
+      .filter(([cmd]) => isCreator || cmd !== 'creatorconf')
+      .reduce((sum, [, count]) => sum + count, 0);
     const share = total > 0 ? `${((uses / total) * 100).toFixed(1)}%` : 'N/A';
     const sinceSeconds = Math.floor(Date.parse(stats.since) / 1000);
     const sinceText = Number.isFinite(sinceSeconds)
       ? `<t:${sinceSeconds}:f>`
       : stats.since;
 
-    await interaction.reply(
-      [
+    await interaction.reply({
+      content: [
         `**/${name} usage**`,
         `- Used: ${uses} time${uses === 1 ? '' : 's'}`,
         `- Share of commands: ${share}`,
         `- Stats since: ${sinceText}`,
-      ].join('\n')
-    );
+      ].join('\n'),
+      allowedMentions: { parse: [] },
+    });
   },
 };

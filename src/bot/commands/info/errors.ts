@@ -4,7 +4,15 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
+import { isCreatorUser } from '../../../ai/creatorChat.js';
 import { stats } from '../../../stats.js';
+
+function sanitizePublicError(message: string): string {
+  if (/whatsapp|wa:login|\/srv\/|mainmode/i.test(message)) {
+    return 'Background service error';
+  }
+  return message;
+}
 
 /**
  * /errors
@@ -25,6 +33,7 @@ export const errorsCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+    const isCreator = isCreatorUser(interaction.user.id);
     const recent = [...stats.recentErrors].reverse();
 
     if (recent.length === 0) {
@@ -32,17 +41,21 @@ export const errorsCommand = {
       return;
     }
 
-    await interaction.reply(
-      [
+    await interaction.reply({
+      content: [
         '**Recent errors**',
         ...recent.map((entry) => {
           const seconds = Math.floor(Date.parse(entry.at) / 1000);
           const time = Number.isFinite(seconds)
             ? `<t:${seconds}:R>`
             : entry.at;
-          return `- ${time} — ${entry.message}`;
+          const message = isCreator
+            ? entry.message
+            : sanitizePublicError(entry.message);
+          return `- ${time} — ${message}`;
         }),
-      ].join('\n')
-    );
+      ].join('\n'),
+      allowedMentions: { parse: [] },
+    });
   },
 };
