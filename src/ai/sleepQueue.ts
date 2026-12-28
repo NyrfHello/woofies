@@ -1,5 +1,7 @@
 import { readFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
+import type { StoredMessageRef } from '../creator/types.js';
+import { getSleepDeferAt, isWithinSleepHours } from './schedule.js';
 import { writeFileAtomic } from '../utils/atomicWrite.js';
 import { logger } from '../utils/logger.js';
 
@@ -13,12 +15,24 @@ export interface PendingSleepReply {
   remainingChunks?: string[];
   remainingChunksForCount?: number;
   sentChunks?: string[];
+  /** Aligned 1:1 with `texts` (null placeholders beyond MAX_STORED_MESSAGE_KEYS). */
+  messageKeys?: Array<StoredMessageRef | null>;
+  messageKeysRead?: boolean;
+  /** Optional anchor preventing cross-creator delivery when WA_CREATOR_PHONE changes. */
+  creatorKey?: string;
 }
 
 export type SleepDeliveryResult =
   | { status: 'done' }
-  | { status: 'busy'; retryAfterMs?: number }
+  | {
+      status: 'busy';
+      retryAfterMs?: number;
+      remainingChunks?: string[];
+      sentChunks?: string[];
+    }
   | { status: 'retry'; remainingChunks?: string[]; sentChunks?: string[] };
+
+const MAX_STORED_MESSAGE_KEYS = 50;
 
 const DEFAULT_PENDING_FILE = path.resolve(
   process.cwd(),
@@ -41,6 +55,19 @@ const RETRY_DELAY_MS = 5 * 60_000;
 const BUSY_RETRY_DELAY_MS = 30_000;
 const MAX_DELIVERY_ATTEMPTS = 6;
 
+function isValidStoredKey(value: unknown): value is StoredMessageRef {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.remoteJid === 'string' &&
+    candidate.remoteJid.length > 0 &&
+    typeof candidate.id === 'string' &&
+    candidate.id.length > 0 &&
+    typeof candidate.fromMe === 'boolean' &&
+    (candidate.participant === undefined || typeof candidate.participant === 'string')
+  );
+}
+
 function isValidPending(value: unknown): value is PendingSleepReply {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
@@ -62,6 +89,15 @@ function isValidPending(value: unknown): value is PendingSleepReply {
     candidate.sentChunks === undefined ||
     (Array.isArray(candidate.sentChunks) &&
       candidate.sentChunks.every((item) => typeof item === 'string'));
+  const validMessageKeys =
+    candidate.messageKeys === undefined ||
+    (Array.isArray(candidate.messageKeys) &&
+      candidate.messageKeys.every((item) => item === null || isValidStoredKey(item)));
+  const validMessageKeysRead =
+    candidate.messageKeysRead === undefined ||
+    typeof candidate.messageKeysRead === 'boolean';
+  const validCreatorKey =
+    candidate.creatorKey === undefined || typeof candidate.creatorKey === 'string';
   return (
     Array.isArray(candidate.texts) &&
     candidate.texts.length > 0 &&
@@ -77,7 +113,10 @@ function isValidPending(value: unknown): value is PendingSleepReply {
     validAttempts &&
     validChunks &&
     validChunkCount &&
-    validSentChunks
+    validSentChunks &&
+    validMessageKeys &&
+    validMessageKeysRead &&
+    validCreatorKey
   );
 }
 
@@ -93,7 +132,9 @@ function loadPending(filePath: string): PendingSleepReply | null {
 
 function savePending(filePath: string, pending: PendingSleepReply): void {
   try {
-    writeFileAtomic(filePath, `${JSON.stringify(pending, null, 2)}\n`);
+    writeFileAtomic(filePath, `${JSON.stringify(pending, null, 2)}\n`, {
+      mode: 0o600,
+    });
   } catch {
     logger.error('Could not save pending creator sleep reply');
   }
@@ -200,13 +241,27 @@ async function runDelivery(filePath: string): Promise<void> {
 
     if (result.status === 'done') {
       if (current.texts.length > processedCount) {
+        const slicedKeys = current.messageKeys
+          ? current.messageKeys.slice(processedCount)
+          : undefined;
+        const hasAnyKey = Boolean(slicedKeys?.some((item) => item !== null));
+        const now = Date.now();
+        const nextDeliverAt =
+          current.deliverAt > now
+            ? current.deliverAt
+            : isWithinSleepHours(now)
+              ? getSleepDeferAt(now)
+              : now;
         const remaining: PendingSleepReply = {
           ...current,
           texts: current.texts.slice(processedCount),
+          deliverAt: nextDeliverAt,
           attempts: 0,
           remainingChunks: undefined,
           remainingChunksForCount: undefined,
           sentChunks: undefined,
+          messageKeys: hasAnyKey ? slicedKeys : undefined,
+          messageKeysRead: undefined,
         };
         cachedPending = remaining;
         savePending(filePath, remaining);
@@ -221,6 +276,15 @@ async function runDelivery(filePath: string): Promise<void> {
       const next: PendingSleepReply = {
         ...current,
         deliverAt: Date.now() + (result.retryAfterMs ?? BUSY_RETRY_DELAY_MS),
+        ...(result.remainingChunks && result.remainingChunks.length > 0
+          ? {
+              remainingChunks: result.remainingChunks,
+              remainingChunksForCount: processedCount,
+              ...(result.sentChunks && result.sentChunks.length > 0
+                ? { sentChunks: result.sentChunks }
+                : {}),
+            }
+          : {}),
       };
       cachedPending = next;
       savePending(filePath, next);
@@ -254,6 +318,17 @@ export function hasPartialSleepReply(filePath = DEFAULT_PENDING_FILE): boolean {
   );
 }
 
+/** Marks any stored deferred message keys as already read (blue-ticked). */
+export function markSleepMessageKeysRead(
+  filePath = DEFAULT_PENDING_FILE
+): void {
+  const current = getCached(filePath);
+  if (!current || current.messageKeysRead) return;
+  const next: PendingSleepReply = { ...current, messageKeysRead: true };
+  cachedPending = next;
+  savePending(filePath, next);
+}
+
 /** Saves or appends a creator DM deferred during sleep hours. */
 export function enqueuePendingSleepReply(
   text: string,
@@ -262,23 +337,53 @@ export function enqueuePendingSleepReply(
     lastCreatorMessageAt: number;
     silentHours: number;
     now?: number;
+    storedKey?: StoredMessageRef;
+    creatorKey?: string;
   },
   filePath = DEFAULT_PENDING_FILE
 ): PendingSleepReply {
   const existing = getCached(filePath);
-  const next: PendingSleepReply = existing
-    ? {
-        ...existing,
-        texts: [...existing.texts, text],
+  const now = meta.now ?? Date.now();
+  let next: PendingSleepReply;
+  if (
+    existing &&
+    (!meta.creatorKey || !existing.creatorKey || existing.creatorKey === meta.creatorKey)
+  ) {
+    let messageKeys = existing.messageKeys;
+    if (messageKeys || meta.storedKey) {
+      const padded: Array<StoredMessageRef | null> = messageKeys
+        ? [...messageKeys]
+        : [];
+      while (padded.length < existing.texts.length) {
+        padded.push(null);
       }
-    : {
-        texts: [text],
-        receivedAt: meta.now ?? Date.now(),
-        deliverAt: meta.deliverAt,
-        lastCreatorMessageAt: meta.lastCreatorMessageAt,
-        silentHours: meta.silentHours,
-        attempts: 0,
-      };
+      const nonNullCount = padded.filter((item) => item !== null).length;
+      padded.push(
+        meta.storedKey && nonNullCount < MAX_STORED_MESSAGE_KEYS
+          ? meta.storedKey
+          : null
+      );
+      messageKeys = padded;
+    }
+    next = {
+      ...existing,
+      texts: [...existing.texts, text],
+      deliverAt: existing.deliverAt > now ? existing.deliverAt : meta.deliverAt,
+      ...(messageKeys ? { messageKeys } : {}),
+      ...(meta.creatorKey ? { creatorKey: meta.creatorKey } : {}),
+    };
+  } else {
+    next = {
+      texts: [text],
+      receivedAt: now,
+      deliverAt: meta.deliverAt,
+      lastCreatorMessageAt: meta.lastCreatorMessageAt,
+      silentHours: meta.silentHours,
+      attempts: 0,
+      ...(meta.storedKey ? { messageKeys: [meta.storedKey] } : {}),
+      ...(meta.creatorKey ? { creatorKey: meta.creatorKey } : {}),
+    };
+  }
 
   cachedPending = next;
   loadedFromPath = filePath;
@@ -313,8 +418,9 @@ export function startPendingSleepReplies(
   scheduleDelivery(filePath);
 }
 
-/** Stops the morning delivery timer during shutdown. */
+/** Stops the morning delivery timer during shutdown without deleting queued replies. */
 export function stopPendingSleepReplies(): void {
+  queueEpoch += 1;
   clearTimer();
   deliverHandler = null;
 }
