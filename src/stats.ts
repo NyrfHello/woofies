@@ -161,20 +161,31 @@ export function resetStats(): void {
   saveStats();
 }
 
+/** Sanitizes operational error details before displaying them to non-creators. */
+export function sanitizePublicErrorMessage(message: string): string {
+  if (/whatsapp|wa:login|\/srv\/|mainmode/i.test(message)) {
+    return 'Background service error';
+  }
+  return message;
+}
+
 /** Formats the latest error with a Discord relative timestamp. */
-export function formatLastError(): string {
+export function formatLastError(publicView = false): string {
   if (!stats.lastError) {
     return 'None';
   }
 
+  const label = publicView
+    ? sanitizePublicErrorMessage(stats.lastError)
+    : stats.lastError;
   if (!stats.lastErrorAt) {
-    return stats.lastError;
+    return label;
   }
 
   const time = Math.floor(Date.parse(stats.lastErrorAt) / 1000);
   if (!Number.isFinite(time)) {
-    return stats.lastError;
+    return label;
   }
 
-  return `${stats.lastError} (<t:${time}:R>)`;
+  return `${label} (<t:${time}:R>)`;
 }
