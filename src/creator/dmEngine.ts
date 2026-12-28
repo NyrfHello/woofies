@@ -37,6 +37,7 @@ import {
   getCreatorSilentHours,
   getLastCreatorMessageAt,
   isGoodnightText,
+  noteBotMessageSent,
   noteCreatorMessage,
 } from '../creatorCheckins.js';
 import {
@@ -172,6 +173,10 @@ const CLOSING_LOVE_PATTERN =
   /^(?:(?:ok+e*y*a*|okay+|iya+|ya+|gn|good\s*night|nighty\s*night|sweet\s+dreams)(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))?[,\s]+)?(?:i\s+)?(?:love\s+(?:you|u)|luv\s+u)(?:\s+(?:too|more|so\s+much))?(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$/i;
 const CLOSING_GOODNIGHT_PATTERN =
   /^(?:(?:ok+e*y*a*|okay+|iya+|ya+|ya\s*udah)(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))?[,\s]+)?(?:good\s*night|nighty\s*night|sweet\s+dreams|gn|selamat\s+tidur|met\s+tidur|(?:aku\s+)?(?:mau|pengen|otw)\s+(?:tidur|bobo)(?:\s+dulu)?|(?:tidur|bobo)\s+dulu)(?:\s+(?:ya+|deh|bae+|beb+|sayang+|sya+|sha+|masha|saa+))*(?:[,\s]+(?:i\s+)?(?:love\s+(?:you|u)|luv\s+u)(?:\s+(?:too|more|so\s+much))?)?(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$/i;
+const EXPLICIT_LAST_CHAT_PATTERN = new RegExp(
+  `^(?:(?:${CLOSING_ACK_TOKEN}|${CLOSING_FILLER_TOKEN}|ini|dah|aku)[,\\s]+)*last\\s*chat+s?(?:[,\\s]+(?:di\\s+aku+|dulu|aja|${CLOSING_FILLER_TOKEN}))*$`,
+  'i'
+);
 const ASSISTANT_LOVE_PATTERN = /\b(?:love\s+(?:you|u)|luv\s+u)\b/i;
 
 function getLastAssistantMessage(messages: ChatMessage[]): string | null {
@@ -221,6 +226,7 @@ function isClosingPatternMatch(text: string): boolean {
     return false;
   }
   return (
+    EXPLICIT_LAST_CHAT_PATTERN.test(cleaned) ||
     CLOSING_GOODNIGHT_PATTERN.test(cleaned) ||
     CLOSING_LOVE_PATTERN.test(cleaned) ||
     CLOSING_ACK_PATTERN.test(cleaned)
@@ -231,6 +237,9 @@ function isClosingLastChat(text: string, messages: ChatMessage[]): boolean {
   const cleaned = stripTrailingDecoration(text);
   if (!cleaned || cleaned.length > 60) {
     return false;
+  }
+  if (EXPLICIT_LAST_CHAT_PATTERN.test(cleaned)) {
+    return true;
   }
 
   const lastAssistant = getLastAssistantMessage(messages);
@@ -460,7 +469,14 @@ function markItemsRead(items: QueuedCreatorMessage[]): void {
 
 /** True when creator DM flush, burst queue, or morning sleep delivery is currently active. */
 export function isCreatorDmBusy(): boolean {
-  return creatorFlushing || creatorBurst.length > 0 || sleepDeliverySending;
+  const typingActive =
+    creatorLastTypingAt > 0 && Date.now() - creatorLastTypingAt < 20_000;
+  return (
+    creatorFlushing ||
+    creatorBurst.length > 0 ||
+    sleepDeliverySending ||
+    typingActive
+  );
 }
 
 /** Handles one verified creator DM message across Discord or WhatsApp. */
@@ -759,6 +775,8 @@ async function flushCreatorBurst(): Promise<void> {
         }
 
         const sentChunks: string[] = [];
+        let lastSentId: string | undefined;
+        let lastSendStartedAt = 0;
         let aborted = false;
         try {
           const timeNote = buildCreatorTimeNote(batch[0].lastCreatorMessageAt);
@@ -855,7 +873,11 @@ async function flushCreatorBurst(): Promise<void> {
               aborted = true;
               break;
             }
-            await adapter.sendText(chunks[index]);
+            lastSendStartedAt = Date.now();
+            const sendResult = await adapter.sendText(chunks[index]);
+            if (typeof sendResult === 'string' && sendResult) {
+              lastSentId = sendResult;
+            }
             sentChunks.push(chunks[index]);
             lastCreatorBotReplyAt = Date.now();
           }
@@ -875,6 +897,14 @@ async function flushCreatorBurst(): Promise<void> {
                 combinedText,
                 storedAssistantText
               );
+            }
+            if (
+              !aborted &&
+              !isCancelled() &&
+              lastSendStartedAt > 0 &&
+              getLastCreatorMessageAt() < lastSendStartedAt
+            ) {
+              noteBotMessageSent(lastSentId, storedAssistantText, lastCreatorBotReplyAt);
             }
             recordAiReply();
           }
@@ -964,6 +994,8 @@ async function deliverPendingSleepReply(
       ? [...(pending.sentChunks ?? [])]
       : [];
   const sentChunks = [...priorSentChunks];
+  let lastSentId: string | undefined;
+  let lastSendStartedAt = 0;
   let sentNewCount = 0;
   let markedSending = false;
   let sessionOpened = false;
@@ -1130,7 +1162,11 @@ async function deliverPendingSleepReply(
           sentChunks: sentChunks.length > 0 ? sentChunks : undefined,
         };
       }
-      await adapter.sendText(chunk);
+      lastSendStartedAt = Date.now();
+      const sendResult = await adapter.sendText(chunk);
+      if (typeof sendResult === 'string' && sendResult) {
+        lastSentId = sendResult;
+      }
       sentChunks.push(chunk);
       sentNewCount += 1;
       lastCreatorBotReplyAt = Date.now();
@@ -1145,6 +1181,14 @@ async function deliverPendingSleepReply(
         combinedText,
         storedAssistantText
       );
+    }
+    if (
+      isCurrent() &&
+      !stopped &&
+      lastSendStartedAt > 0 &&
+      getLastCreatorMessageAt() < lastSendStartedAt
+    ) {
+      noteBotMessageSent(lastSentId, storedAssistantText, lastCreatorBotReplyAt);
     }
     recordAiReply();
     return { status: 'done' };
