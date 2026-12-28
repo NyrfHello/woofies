@@ -107,11 +107,17 @@ function isRetryableError(
   return isRetryableStatus(error.status);
 }
 
+export interface CallProviderOptions {
+  maxTokens?: number;
+  failOnTruncation?: boolean;
+}
+
 /** Calls Gemini's generateContent endpoint. */
 async function callGemini(
   settings: ProviderSettings,
   messages: ChatMessage[],
-  systemPrompt: string
+  systemPrompt: string,
+  options: CallProviderOptions = {}
 ): Promise<string> {
   const url =
     `${GEMINI_API_URL}/models/${encodeURIComponent(settings.model)}` +
@@ -126,7 +132,7 @@ async function callGemini(
 
   const generationConfig: Record<string, unknown> = {
     temperature: 0.85,
-    maxOutputTokens: 500,
+    maxOutputTokens: options.maxTokens ?? 500,
   };
   if (/^gemini-2\.5-flash(?:-|$)/i.test(settings.model.trim())) {
     generationConfig.thinkingConfig = { thinkingBudget: 0 };
@@ -151,6 +157,9 @@ async function callGemini(
 
   if (json?.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
     logger.error('Gemini reply truncated by MAX_TOKENS');
+    if (options.failOnTruncation) {
+      throw new AiError('AI provider reply truncated by MAX_TOKENS', undefined, false);
+    }
   }
 
   const parts = json?.candidates?.[0]?.content?.parts;
@@ -173,7 +182,8 @@ async function callGemini(
 async function callOpenAiCompatible(
   settings: ProviderSettings,
   messages: ChatMessage[],
-  systemPrompt: string
+  systemPrompt: string,
+  options: CallProviderOptions = {}
 ): Promise<string> {
   const baseUrl = settings.provider === 'groq' ? GROQ_API_URL : OPENROUTER_API_URL;
   const url = `${baseUrl}/chat/completions`;
@@ -197,12 +207,15 @@ async function callOpenAiCompatible(
         ...messages.filter((message) => message.role !== 'system'),
       ],
       temperature: 0.85,
-      max_tokens: 500,
+      max_tokens: options.maxTokens ?? 500,
     }),
   });
 
   if (json?.choices?.[0]?.finish_reason === 'length') {
     logger.error('OpenAI-compatible reply truncated by length limit');
+    if (options.failOnTruncation) {
+      throw new AiError('AI provider reply truncated by length limit', undefined, false);
+    }
   }
 
   const content = json?.choices?.[0]?.message?.content;
@@ -234,7 +247,8 @@ async function callOpenAiCompatible(
  */
 async function callProvider(
   messages: ChatMessage[],
-  systemPrompt: string
+  systemPrompt: string,
+  options: CallProviderOptions = {}
 ): Promise<string> {
   const credentials = getProviderCredentials();
   if (credentials.length === 0) {
@@ -248,9 +262,9 @@ async function callProvider(
 
     try {
       if (settings.provider === 'gemini') {
-        return await callGemini(settings, messages, systemPrompt);
+        return await callGemini(settings, messages, systemPrompt, options);
       }
-      return await callOpenAiCompatible(settings, messages, systemPrompt);
+      return await callOpenAiCompatible(settings, messages, systemPrompt, options);
     } catch (error) {
       lastError = error;
 
@@ -537,11 +551,12 @@ export async function generateCreatorCheckin(
 /** Runs a custom system prompt through the provider (used for memory summaries). */
 export async function generateText(
   systemPrompt: string,
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  options: CallProviderOptions = {}
 ): Promise<string> {
   if (!isAiConfigured()) {
     throw new AiError('AI chat is not configured');
   }
 
-  return callProvider(messages, systemPrompt);
+  return callProvider(messages, systemPrompt, options);
 }

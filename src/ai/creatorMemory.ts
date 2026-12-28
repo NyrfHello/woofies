@@ -420,7 +420,15 @@ export class CreatorMemoryStore {
       return;
     }
 
-    this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const checkpoint = this.db
+      .prepare('PRAGMA wal_checkpoint(TRUNCATE)')
+      .get() as { busy?: number } | undefined;
+    if (checkpoint && Number(checkpoint.busy ?? 0) !== 0) {
+      logger.error(
+        'Creator memory WAL checkpoint busy; deferring cap eviction to protect history'
+      );
+      return;
+    }
     total = this.getTotalSize();
     if (total <= this.maxBytes) {
       return;
@@ -457,34 +465,43 @@ export class CreatorMemoryStore {
 
     let remaining = deleteCount;
     let deleted = 0;
-    if (summarizedThroughId > 0) {
-      while (remaining > 0) {
-        const batch = Math.min(remaining, 2000);
-        const result = deleteSummarized.run(summarizedThroughId, batch);
-        const changes = Number(result.changes ?? 0);
-        deleted += changes;
-        remaining -= changes;
-        if (changes < batch) break;
+    this.withTransaction(() => {
+      if (summarizedThroughId > 0) {
+        while (remaining > 0) {
+          const batch = Math.min(remaining, 2000);
+          const result = deleteSummarized.run(summarizedThroughId, batch);
+          const changes = Number(result.changes ?? 0);
+          deleted += changes;
+          remaining -= changes;
+          if (changes < batch) break;
+        }
       }
-    }
 
-    if (remaining > 0) {
-      logger.error(
-        'Creator memory cap exceeded before summarization caught up; evicting oldest unsummarized messages'
-      );
-      while (remaining > 0) {
-        const batch = Math.min(remaining, 2000);
-        const result = deleteOldest.run(batch);
-        const changes = Number(result.changes ?? 0);
-        deleted += changes;
-        remaining -= changes;
-        if (changes < batch) break;
+      if (remaining > 0) {
+        logger.error(
+          'Creator memory cap exceeded before summarization caught up; evicting oldest unsummarized messages'
+        );
+        while (remaining > 0) {
+          const batch = Math.min(remaining, 2000);
+          const result = deleteOldest.run(batch);
+          const changes = Number(result.changes ?? 0);
+          deleted += changes;
+          remaining -= changes;
+          if (changes < batch) break;
+        }
       }
-    }
+    });
 
     if (deleted > 0) {
+      this.db.exec("INSERT INTO messages_fts(messages_fts) VALUES('optimize');");
       this.db.exec('PRAGMA incremental_vacuum;');
-      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      const cp = this.db
+        .prepare('PRAGMA wal_checkpoint(TRUNCATE)')
+        .get() as { busy?: number } | undefined;
+      if (cp && Number(cp.busy ?? 0) !== 0) {
+        logger.error('Creator memory WAL checkpoint busy after delete; skipping extra eviction');
+        return;
+      }
     }
 
     // The estimate can be slightly low because of FTS/index overhead.
@@ -503,16 +520,19 @@ export class CreatorMemoryStore {
       );
 
       if (extra > 0) {
-        if (summarizedThroughId > 0) {
-          const result = deleteSummarized.run(summarizedThroughId, extra);
-          extra -= Number(result.changes ?? 0);
-        }
-        if (extra > 0) {
-          logger.error(
-            'Creator memory cap still exceeded; evicting extra unsummarized messages'
-          );
-          deleteOldest.run(extra);
-        }
+        this.withTransaction(() => {
+          if (summarizedThroughId > 0) {
+            const result = deleteSummarized.run(summarizedThroughId, extra);
+            extra -= Number(result.changes ?? 0);
+          }
+          if (extra > 0) {
+            logger.error(
+              'Creator memory cap still exceeded; evicting extra unsummarized messages'
+            );
+            deleteOldest.run(extra);
+          }
+        });
+        this.db.exec("INSERT INTO messages_fts(messages_fts) VALUES('optimize');");
         this.db.exec('PRAGMA incremental_vacuum;');
         this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       }

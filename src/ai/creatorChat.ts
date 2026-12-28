@@ -85,7 +85,7 @@ export function isCreatorMemoryEnabled(): boolean {
   return Boolean(
     config.ai.enabled &&
       config.creatorMemory.enabled &&
-      config.creatorUserId
+      config.creatorMemoryKey
   );
 }
 
@@ -112,14 +112,20 @@ function getStore(): CreatorMemoryStore | null {
     );
     store = new CreatorMemoryStore({
       databasePath,
-      creatorId: config.creatorUserId,
+      creatorId: config.creatorMemoryKey,
       maxBytes: config.creatorMemory.maxMb * 1024 * 1024,
     });
     lastStoreErrorAt = 0;
     return store;
-  } catch {
+  } catch (error) {
     lastStoreErrorAt = Date.now();
-    logger.error('Creator memory unavailable; using short-term memory');
+    if (error instanceof Error && /different creator/i.test(error.message)) {
+      logger.error(
+        'Creator memory belongs to a different creator key; keep BOT_CREATOR_ID consistent across Discord and WhatsApp modes'
+      );
+    } else {
+      logger.error('Creator memory unavailable; using short-term memory');
+    }
     return null;
   }
 }
@@ -350,18 +356,23 @@ async function updateSummary(
       transcript,
     ].join('\n');
 
-    const result = await generateText(SUMMARY_SYSTEM_PROMPT, [
-      { role: 'user', content: prompt },
-    ]);
-    const summary = clipSummarySafe(
-      result
-        .replace(/\r\n/g, '\n')
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .join('\n'),
-      SUMMARY_MAX_CHARS
+    const result = await generateText(
+      SUMMARY_SYSTEM_PROMPT,
+      [{ role: 'user', content: prompt }],
+      { maxTokens: 1536, failOnTruncation: true }
     );
+    const normalized = result
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join('\n');
+    // Refuse to overwrite rolling summary or advance cursor if facts would be clipped.
+    if (normalized.length > SUMMARY_MAX_CHARS) {
+      logger.error('Creator memory summary exceeded max length; keeping previous summary');
+      return false;
+    }
+    const summary = normalized;
     const last = messages[messages.length - 1];
 
     if (!summary || !last || store !== memory) {
