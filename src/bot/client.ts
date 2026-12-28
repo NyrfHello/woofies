@@ -1,5 +1,7 @@
 import { Client, Events, GatewayIntentBits, Partials, Routes } from 'discord.js';
 import { Agent } from 'undici';
+import { config } from '../config.js';
+import type { CreatorTransport } from '../creator/types.js';
 import { startPresenceStatusSync } from './presence.js';
 import { registerCommands } from './registerCommands.js';
 import { handleInteractionCreate } from './events/interactionCreate.js';
@@ -10,6 +12,39 @@ import {
   handleMessageCreate,
   initCreatorSleepDelivery,
 } from './events/messageCreate.js';
+
+function createDiscordCreatorTransport(readyClient: Client): CreatorTransport {
+  return {
+    isConnected: () => readyClient.isReady(),
+    async sendText(text: string): Promise<void> {
+      if (!config.creatorUserId) {
+        throw new Error('BOT_CREATOR_ID is not configured');
+      }
+      const creator = await readyClient.users.fetch(config.creatorUserId);
+      await creator.send({
+        content: text,
+        allowedMentions: { parse: [] },
+      });
+    },
+    async hasCreatorRepliedSince(timestampMs: number): Promise<boolean> {
+      if (!config.creatorUserId || timestampMs <= 0) {
+        return false;
+      }
+      const creator = await readyClient.users.fetch(config.creatorUserId);
+      const channel = await creator.createDM();
+      const messages = await channel.messages.fetch({ limit: 10 });
+      for (const message of messages.values()) {
+        if (
+          message.author.id === config.creatorUserId &&
+          message.createdTimestamp > timestampMs
+        ) {
+          return true;
+        }
+      }
+      return false;
+    },
+  };
+}
 
 /**
  * Creates the Discord client and wires up all listeners.
@@ -56,8 +91,15 @@ export function createClient(): Client {
 
     try {
       await registerCommands(readyClient);
-      startCreatorCheckins(readyClient);
-      initCreatorSleepDelivery(readyClient);
+    } catch (error) {
+      logger.error('Command registration failed', error);
+    }
+
+    try {
+      if (config.creatorUserId) {
+        startCreatorCheckins(createDiscordCreatorTransport(readyClient));
+        initCreatorSleepDelivery(readyClient);
+      }
       logger.info('Bot is online');
     } catch (error) {
       logger.error('Startup failed', error);

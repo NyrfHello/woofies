@@ -1,38 +1,55 @@
-import { createClient } from './bot/client.js';
 import { config } from './config.js';
 import { closeCreatorMemory } from './ai/creatorChat.js';
 import { stopPendingSleepReplies } from './ai/sleepQueue.js';
-import { stopPresenceStatusSync } from './bot/presence.js';
+import { stopCreatorDmEngine } from './creator/dmEngine.js';
 import { stopCreatorCheckins } from './creatorCheckins.js';
 import { logger } from './utils/logger.js';
 
 /**
- * Entry point. Run with:
- *   npm run dev    (development, auto-restarts on file changes)
- *   npm run build && npm start   (production)
+ * Entry point. Selects WhatsApp (`mainmode=1`) or Discord (`mainmode=2`, default)
+ * with dynamic imports so only the active platform library is loaded.
  */
 async function main(): Promise<void> {
-  const client = createClient();
-
-  // Shut down cleanly when the process is stopped (Ctrl+C, Docker stop).
   let shuttingDown = false;
-  const shutdown = (signal: NodeJS.Signals): void => {
+  let stopPlatform: () => Promise<void> | void = () => {};
+
+  const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     if (shuttingDown) {
       return;
     }
     shuttingDown = true;
     logger.info(`Received ${signal}; shutting down`);
-    stopPresenceStatusSync();
+    stopCreatorDmEngine();
     stopPendingSleepReplies();
     stopCreatorCheckins();
+    try {
+      await stopPlatform();
+    } catch (error) {
+      logger.error('Error during platform shutdown', error);
+    }
     closeCreatorMemory();
-    client.destroy();
     process.exit(0);
   };
 
-  process.on('SIGINT', () => shutdown('SIGINT'));
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => { void shutdown('SIGINT'); });
+  process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
 
+  if (config.mainMode === 'whatsapp') {
+    const { startWhatsAppBot, stopWhatsAppBot } = await import('./wa/client.js');
+    stopPlatform = () => stopWhatsAppBot();
+    await startWhatsAppBot();
+    return;
+  }
+
+  const [{ createClient }, { stopPresenceStatusSync }] = await Promise.all([
+    import('./bot/client.js'),
+    import('./bot/presence.js'),
+  ]);
+  const client = createClient();
+  stopPlatform = () => {
+    stopPresenceStatusSync();
+    client.destroy();
+  };
   await client.login(config.token);
 }
 
