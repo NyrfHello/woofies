@@ -301,7 +301,7 @@ export function splitReply(
     .flatMap((line) => splitSentencesPreservingCode(line))
     .flatMap((part) =>
       creatorStyle
-        ? splitOnBalancedComma(part.trim(), minBubbleChars, 0, true)
+        ? splitOnBalancedComma(part.trim(), minBubbleChars, COMMA_SPLIT_MIN_TOTAL, true)
         : splitOnBalancedComma(part.trim())
     )
     .map((part) =>
