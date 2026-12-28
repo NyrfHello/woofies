@@ -31,12 +31,40 @@ require_digits() {
   esac
 }
 
+validate_host() {
+  case "$HOST" in
+    ''|-*)
+      echo "Error: invalid WOOFIES_HOST '$HOST'" >&2
+      exit 1
+      ;;
+  esac
+}
+
+validate_log_path() {
+  case "$LOG" in
+    /*) ;;
+    *)
+      echo "Error: WOOFIES_LOG must be an absolute path" >&2
+      exit 1
+      ;;
+  esac
+  case "$LOG" in
+    *[!A-Za-z0-9/._-]*)
+      echo "Error: WOOFIES_LOG contains unsafe characters" >&2
+      exit 1
+      ;;
+  esac
+}
+
 cmd="${1:-help}"
 shift || true
 
+validate_host
+validate_log_path
+
 case "$cmd" in
   status)
-    ssh "$HOST" '
+    ssh -- "$HOST" '
       SVC="/sbin/rc-service"; [ "$(id -u)" -eq 0 ] || SVC="sudo -n /sbin/rc-service"
       $SVC woofies status
       ps -o pid,user,etime,rss,args | grep "[d]ist/index.js" || true
@@ -45,13 +73,21 @@ case "$cmd" in
   logs)
     lines="${1:-50}"
     require_digits "$lines"
-    exec ssh -t "$HOST" "tail -n $lines -f '$LOG'"
+    exec ssh -t -- "$HOST" "[ -r '$LOG' ] || { echo 'Error: cannot read $LOG (Permission denied or missing)' >&2; exit 1; }; tail -n $lines -f '$LOG'"
     ;;
   errors)
     lines="${1:-40}"
     require_digits "$lines"
-    ssh "$HOST" "
-      out=\"\$(grep -n '\\[ERROR\\]' '$LOG' 2>/dev/null | tail -n $lines || true)\"
+    ssh -- "$HOST" "
+      if [ ! -e '$LOG' ]; then
+        echo 'Log file missing.' >&2
+        exit 1
+      fi
+      if [ ! -r '$LOG' ]; then
+        echo 'Error: cannot read $LOG (Permission denied)' >&2
+        exit 1
+      fi
+      out=\"\$(grep -n '\\[ERROR\\]' '$LOG' | tail -n $lines || true)\"
       if [ -n \"\$out\" ]; then
         printf '%s\n' \"\$out\"
       else
@@ -60,22 +96,22 @@ case "$cmd" in
     "
     ;;
   restart|start)
-    ssh "$HOST" "
+    ssh -- "$HOST" "
       SVC='/sbin/rc-service'; [ \"\$(id -u)\" -eq 0 ] || SVC='sudo -n /sbin/rc-service'
       \$SVC woofies $cmd && \$SVC woofies status
     "
     ;;
   stop)
-    ssh "$HOST" '
+    ssh -- "$HOST" '
       SVC="/sbin/rc-service"; [ "$(id -u)" -eq 0 ] || SVC="sudo -n /sbin/rc-service"
       $SVC woofies stop
     '
     ;;
   backup)
-    ssh "$HOST" 'sh /srv/bot/repo/deploy/backup.sh && ls -lh /srv/bot/backups'
+    ssh -- "$HOST" 'sh /usr/local/lib/woofies/backup.sh && ls -lh /srv/bot/backups'
     ;;
   health)
-    ssh "$HOST" "
+    ssh -- "$HOST" "
       echo '=== SERVICE ==='
       SVC='/sbin/rc-service'; [ \"\$(id -u)\" -eq 0 ] || SVC='sudo -n /sbin/rc-service'
       \$SVC woofies status || true

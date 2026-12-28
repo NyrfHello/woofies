@@ -1,12 +1,12 @@
 #!/bin/sh
 set -eu
+umask 077
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-REPO_DIR="${REPO_DIR:-/srv/bot/repo}"
 DATA_DIR="/srv/bot/data"
 BACKUP_DIR="${BACKUP_DIR:-/srv/bot/backups}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
-BACKUP_SCRIPT="$REPO_DIR/deploy/backup-sqlite.cjs"
+BACKUP_SCRIPT="${BACKUP_SCRIPT:-/usr/local/lib/woofies/backup-sqlite.cjs}"
 NODE_BIN="$(command -v node)"
 
 if [ ! -f "$BACKUP_SCRIPT" ]; then
@@ -28,7 +28,7 @@ TMP_DB="$BACKUP_DIR/.memory-$STAMP.$$.db.tmp"
 rc=0
 sudo -n -u woofies "$NODE_BIN" "$BACKUP_SCRIPT" > "$TMP_DB" || rc=$?
 if [ "$rc" -eq 0 ]; then
-  chmod 640 "$TMP_DB"
+  chmod 600 "$TMP_DB"
   mv "$TMP_DB" "$BACKUP_DIR/memory-$STAMP.db"
   TMP_DB=""
   echo "backup: saved $BACKUP_DIR/memory-$STAMP.db"
@@ -40,17 +40,37 @@ else
   exit "$rc"
 fi
 
-for name in settings.json stats.json creator-checkins.json; do
-  if [ -f "$DATA_DIR/$name" ]; then
-    TMP_JSON="$BACKUP_DIR/.$name.$STAMP.$$.tmp"
-    cp "$DATA_DIR/$name" "$TMP_JSON"
-    chmod 640 "$TMP_JSON"
-    mv "$TMP_JSON" "$BACKUP_DIR/${name%.json}-$STAMP.json"
-    TMP_JSON=""
-    echo "backup: saved $BACKUP_DIR/${name%.json}-$STAMP.json"
-  fi
-done
+if [ ! -x "$DATA_DIR" ]; then
+  echo "backup: skipping JSON files (requires root or woofies read access to $DATA_DIR)."
+else
+  for name in settings.json stats.json creator-checkins.json creator-mood.json creator-sleep.json; do
+    if [ -f "$DATA_DIR/$name" ] && [ ! -L "$DATA_DIR/$name" ] && [ -r "$DATA_DIR/$name" ]; then
+      TMP_JSON="$BACKUP_DIR/.$name.$STAMP.$$.tmp"
+      cp -P "$DATA_DIR/$name" "$TMP_JSON"
+      chmod 640 "$TMP_JSON"
+      mv "$TMP_JSON" "$BACKUP_DIR/${name%.json}-$STAMP.json"
+      TMP_JSON=""
+      echo "backup: saved $BACKUP_DIR/${name%.json}-$STAMP.json"
+    fi
+  done
+
+  # These files can contain creator phone/LID JIDs; keep backup copies mode 0600 and skip symlinks or unreadable files.
+  for name in creator-pending-sleep.json wa-creator-lid.json; do
+    if [ -f "$DATA_DIR/$name" ] && [ ! -L "$DATA_DIR/$name" ]; then
+      if [ -r "$DATA_DIR/$name" ]; then
+        TMP_JSON="$BACKUP_DIR/.$name.$STAMP.$$.tmp"
+        (umask 077 && cp -P "$DATA_DIR/$name" "$TMP_JSON")
+        chmod 600 "$TMP_JSON"
+        mv "$TMP_JSON" "$BACKUP_DIR/${name%.json}-$STAMP.json"
+        TMP_JSON=""
+        echo "backup: saved $BACKUP_DIR/${name%.json}-$STAMP.json"
+      else
+        echo "backup: skipping $name (requires root or woofies read access)."
+      fi
+    fi
+  done
+fi
 
 find "$BACKUP_DIR" -maxdepth 1 -type f \
-  \( -name 'memory-*.db' -o -name 'settings-*.json' -o -name 'stats-*.json' -o -name 'creator-checkins-*.json' \) \
+  \( -name 'memory-*.db' -o -name 'settings-*.json' -o -name 'stats-*.json' -o -name 'creator-checkins-*.json' -o -name 'creator-mood-*.json' -o -name 'creator-sleep-*.json' -o -name 'creator-pending-sleep-*.json' -o -name 'wa-creator-lid-*.json' \) \
   -mtime +"$KEEP_DAYS" -delete

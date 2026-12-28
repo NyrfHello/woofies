@@ -38,22 +38,30 @@ if (maj < 22 || (maj === 22 && min < 13)) {
 '
 
 grep -q '^botops:' /etc/group || addgroup -S botops
-id woofies >/dev/null 2>&1 || adduser -S -D -H -s /sbin/nologin -G botops woofies
-addgroup woofies botops 2>/dev/null || true
+grep -q '^woofies:' /etc/group || addgroup -S woofies
+id woofies >/dev/null 2>&1 || adduser -S -D -H -s /sbin/nologin -G woofies woofies
+# Keep woofies strictly isolated from botops so bot RCE cannot alter repo/hooks/backups.
+delgroup woofies botops 2>/dev/null || true
 
 for user in "$@"; do
   addgroup "$user" botops 2>/dev/null || true
 done
 
-mkdir -p /srv/bot/bare.git /srv/bot/repo /srv/bot/data /srv/bot/backups
+mkdir -p /srv/bot/bare.git /srv/bot/repo /srv/bot/data /srv/bot/backups /usr/local/lib/woofies
 
 chown root:botops /srv/bot /srv/bot/bare.git /srv/bot/repo /srv/bot/backups
-chmod 750 /srv/bot
+chmod 751 /srv/bot
 chmod 2775 /srv/bot/bare.git /srv/bot/repo
 chmod 2770 /srv/bot/backups
 
-chown woofies:botops /srv/bot/data
-chmod 2770 /srv/bot/data
+chown woofies:woofies /srv/bot/data
+chmod 700 /srv/bot/data
+
+# Migrate existing .env ownership so woofies keeps read access without botops membership.
+if [ -f /srv/bot/.env ]; then
+  chown root:woofies /srv/bot/.env
+  chmod 640 /srv/bot/.env
+fi
 
 if [ ! -f /srv/bot/bare.git/HEAD ]; then
   git init --bare --shared=group /srv/bot/bare.git
@@ -62,14 +70,29 @@ git config --file /srv/bot/bare.git/config core.sharedRepository group
 git -C /srv/bot/bare.git symbolic-ref HEAD refs/heads/main
 chown -R root:botops /srv/bot/bare.git
 find /srv/bot/bare.git -type d -exec chmod 2775 {} +
+# Sticky bit on top-level bare dir prevents botops from renaming root-owned hooks/ or unlinking config.
+chmod 3775 /srv/bot/bare.git
+# Prevent botops from replacing hooks or injecting core.hooksPath/core.fsmonitor.
+chown root:root /srv/bot/bare.git/hooks /srv/bot/bare.git/config
+chmod 755 /srv/bot/bare.git/hooks
+chmod 644 /srv/bot/bare.git/config
 
-for dir in /srv/bot/bare.git /srv/bot/repo; do
-  if ! git config --system --get-all safe.directory 2>/dev/null | grep -Fxq "$dir"; then
-    git config --system --add safe.directory "$dir"
-  fi
+for user in "$@"; do
+  for dir in /srv/bot/bare.git /srv/bot/repo; do
+    if ! sudo -u "$user" git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "$dir"; then
+      sudo -u "$user" git config --global --add safe.directory "$dir"
+    fi
+  done
 done
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
+if [ -f "$SCRIPT_DIR/backup.sh" ] && [ -f "$SCRIPT_DIR/backup-sqlite.cjs" ]; then
+  install -o root -g root -m 755 "$SCRIPT_DIR/backup.sh" /usr/local/lib/woofies/backup.sh
+  install -o root -g root -m 644 "$SCRIPT_DIR/backup-sqlite.cjs" /usr/local/lib/woofies/backup-sqlite.cjs
+else
+  echo "Warning: backup.sh or backup-sqlite.cjs missing; install them to /usr/local/lib/woofies/ manually." >&2
+fi
 
 if [ -f "$SCRIPT_DIR/post-receive" ]; then
   cp "$SCRIPT_DIR/post-receive" /srv/bot/bare.git/hooks/post-receive
@@ -100,7 +123,7 @@ TMP_SUDOERS="$(mktemp /tmp/woofies-sudoers.XXXXXX)"
 trap 'rm -f "$TMP_SUDOERS"' EXIT
 cat > "$TMP_SUDOERS" <<EOF
 %botops ALL=(root) NOPASSWD: $RC_SERVICE woofies restart, $RC_SERVICE woofies start, $RC_SERVICE woofies stop, $RC_SERVICE woofies status
-%botops ALL=(woofies) NOPASSWD: $NODE_BIN /srv/bot/repo/deploy/backup-sqlite.cjs
+%botops ALL=(woofies) NOPASSWD: $NODE_BIN /usr/local/lib/woofies/backup-sqlite.cjs
 EOF
 chown root:root "$TMP_SUDOERS"
 chmod 440 "$TMP_SUDOERS"

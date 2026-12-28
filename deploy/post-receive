@@ -33,9 +33,9 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-if [ -f "$REPO_DIR/deploy/backup.sh" ] && [ -f "$REPO_DIR/deploy/backup-sqlite.cjs" ]; then
+if [ -f /usr/local/lib/woofies/backup.sh ] && [ -f /usr/local/lib/woofies/backup-sqlite.cjs ]; then
   echo "deploy: backing up live data before updating..."
-  REPO_DIR="$REPO_DIR" BACKUP_DIR="$BACKUP_DIR" sh "$REPO_DIR/deploy/backup.sh"
+  BACKUP_DIR="$BACKUP_DIR" sh /usr/local/lib/woofies/backup.sh
 fi
 
 echo "deploy: checking out main into $REPO_DIR..."
@@ -64,7 +64,7 @@ rm -rf "$OLD_DIST"
 OLD_DIST=""
 
 if [ ! -f "$ENV_FILE" ]; then
-  echo "deploy: missing $ENV_FILE. Copy .env there (chmod 640, root:botops) and push again." >&2
+  echo "deploy: missing $ENV_FILE. Copy .env there (chmod 640, root:woofies) and push again." >&2
   exit 1
 fi
 

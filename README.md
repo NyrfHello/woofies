@@ -30,7 +30,8 @@ Add Woofies directly without cloning:
    ```bash
    npm install
    cp .env.example .env
-   # Edit .env: fill in DISCORD_TOKEN (and AI_* settings to enable chat)
+   # Edit .env: set mainmode (2 = Discord default, 1 = WhatsApp),
+   # fill in DISCORD_TOKEN (mode 2) or WA_CREATOR_PHONE (mode 1), plus AI_* settings
    ```
 
    Node.js **22.13 or newer** is required (for the built-in `node:sqlite` module
@@ -165,17 +166,55 @@ presence is global per bot account, and Discord hides custom status text while
 </details>
 
 <details>
+<summary>WhatsApp mode (`mainmode=1`)</summary>
+
+Set `mainmode=1` in `.env` to run the bot on WhatsApp instead of Discord (only
+one platform runs per process via dynamic imports, so `discord.js` is not loaded
+in mode `1` and `baileys` is not loaded in mode `2`). Empty/unset `mainmode`
+falls back to `2` (Discord).
+
+- **Creator-only 1:1 DM:** Strictly limited to `WA_CREATOR_PHONE` (supports
+  Baileys v7 `@s.whatsapp.net` and `@lid` mapping in `data/wa-creator-lid.json`).
+  Non-creator chats, groups, newsletters, broadcasts, and media without captions
+  are ignored silently.
+- **Shared state:** Switching between `mainmode=1` and `mainmode=2` shares
+  `memory.db`, mood, daily schedule, check-ins, sleep queue, `settings.json`,
+  and `stats.json`. Keep `BOT_CREATOR_ID` set when migrating from Discord so
+  `creator_hash` matches.
+- **Local QR pairing:** Build first, then run `npm run wa:login` to open a
+  temporary localhost-only (`127.0.0.1:3847`) tokenized HTML QR page (remote
+  servers should use `ssh -L 3847:127.0.0.1:3847 ...`). Use a dedicated new
+  WhatsApp number; shutdown never calls `logout()`.
+- **Secret creator `!` commands:** `!help`, `!status`, `!checkins` (read-only),
+  `!checkins on|off`, `!cutoff`, and `!ping` run outside the AI/memory/sleep
+  pipeline so they never pollute chat history or check-in timers.
+- **Realistic presence & read receipts (WA only):** `WA_PRESENCE_SYNC=true` uses
+  burst online presence (`unavailable` by default; `available` only during
+  active sessions + 20–45s linger, extended while typing if already online), and
+  `WA_READ_RECEIPTS=true` delays blue ticks until chats open (overnight deferred
+  messages stay grey until morning).
+
+</details>
+
+<details>
 <summary>Configuration & environment variables</summary>
 
-`.env` provides starting defaults. Changes from `/setstatus` and `/creatorconf`
-are saved to `data/settings.json` (gitignored) and override `.env`. Use
-`/resetsettings` or delete `data/settings.json` to restore defaults.
+`.env` provides starting defaults. Changes from `/setstatus`, `/creatorconf`,
+and WA `!checkins on|off` are saved to `data/settings.json` (gitignored) and
+override `.env`. Use `/resetsettings` or delete `data/settings.json` to restore
+defaults.
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `DISCORD_TOKEN` | yes | Discord bot token |
-| `BOT_STATUS` | no | Custom status text under the bot's name |
-| `BOT_CREATOR_ID` | no | Discord user ID for creator-only 1:1 DM features |
+| `mainmode` | no | `1` for WhatsApp, `2` for Discord (empty falls back to `2`) |
+| `DISCORD_TOKEN` | mode `2` | Discord bot token |
+| `WA_CREATOR_PHONE` | mode `1` | Creator phone digits with country code (e.g. `6281234567890`) |
+| `WA_LOGIN_PORT` | no | Localhost port for `npm run wa:login` QR page (default `3847`) |
+| `WA_AUTH_DIR` | no | Baileys session directory (default `data/wa-auth`) |
+| `WA_READ_RECEIPTS` | no | Delayed read receipts in WhatsApp mode (default `true`) |
+| `WA_PRESENCE_SYNC` | no | Burst online/offline presence in WhatsApp mode (default `true`) |
+| `BOT_STATUS` | no | Custom status text under the bot's name (Discord) |
+| `BOT_CREATOR_ID` | no | Discord user ID for creator-only 1:1 DM features (keep set for shared WA/Discord memory) |
 | `AI_ENABLED` | no | Enables AI chat (`false` by default) |
 | `AI_PROVIDER` | no | `gemini`, `openrouter`, or `groq` (default `gemini`) |
 | `AI_API_KEY` | no | Primary API key for the configured AI provider |
@@ -205,6 +244,19 @@ src/
 ├── settings.ts                   # Saved settings (data/settings.json)
 ├── stats.ts                      # Anonymous aggregate counters (data/stats.json)
 ├── creatorCheckins.ts            # Creator-only proactive DM check-in scheduler
+├── creator/
+│   ├── types.ts                  # Platform-agnostic transport and DM adapter contracts
+│   └── dmEngine.ts               # Shared creator DM queue, typing cadence, reactions, sleep delivery
+├── wa/
+│   ├── env.ts                    # Shared WA env config helper (no DISCORD_TOKEN required)
+│   ├── authLock.ts               # Exclusive PID lockfile, safe-path guard, serialized auth state
+│   ├── jid.ts                    # Creator PN/LID resolver (data/wa-creator-lid.json)
+│   ├── messageParser.ts          # Safe protobuf timestamp, unwrap, quote & expiration parser
+│   ├── format.ts                 # Markdown adapter for WhatsApp messages
+│   ├── commands.ts               # Secret creator-only `!` admin commands
+│   ├── presence.ts               # WA burst-online controller and timing constants
+│   ├── client.ts                 # Baileys runtime client and reconnect state machine
+│   └── login.ts                  # Temporary localhost-only QR pairing HTML server
 ├── ai/
 │   ├── provider.ts               # Gemini / OpenRouter / Groq client and prompts
 │   ├── personality.ts            # Public Woofies prompt & creator-only DM prompt
