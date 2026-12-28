@@ -1,4 +1,22 @@
 import 'dotenv/config';
+import { readWaConfig, type WaConfig } from './wa/env.js';
+
+export type MainMode = 'whatsapp' | 'discord';
+export type { WaConfig };
+
+/** Parses `mainmode`: 1 = whatsapp, 2 = discord, empty = discord fallback. */
+function parseMainMode(value: string | undefined): MainMode {
+  const trimmed = value?.trim() ?? '';
+  if (trimmed === '' || trimmed === '2') {
+    return 'discord';
+  }
+  if (trimmed === '1') {
+    return 'whatsapp';
+  }
+  throw new Error(
+    `Invalid environment variable "mainmode" ("${trimmed}"). Use 1 for WhatsApp or 2 for Discord.`
+  );
+}
 
 /**
  * Reads a required environment variable.
@@ -113,15 +131,28 @@ const creatorCheckinsFollowUpMaxHours = Math.max(
   parseInteger(process.env.CREATOR_CHECKINS_FOLLOWUP_MAX_HOURS, 3, 1, 48)
 );
 
+const mainMode = parseMainMode(process.env.mainmode);
+const waConfig = readWaConfig(process.env, {
+  requireCreatorPhone: mainMode === 'whatsapp',
+});
+const creatorUserId = process.env.BOT_CREATOR_ID?.trim() ?? '';
+
 /**
  * All bot settings in one place.
  * Every other file imports this object instead of reading process.env directly.
  */
 export const config = {
-  token: requireEnv('DISCORD_TOKEN'),
+  mainMode,
+  token:
+    mainMode === 'discord'
+      ? requireEnv('DISCORD_TOKEN')
+      : (process.env.DISCORD_TOKEN?.trim() ?? ''),
   statusText:
     process.env.BOT_STATUS?.trim() || 'woofs at you cutely :3',
-  creatorUserId: process.env.BOT_CREATOR_ID?.trim() ?? '',
+  creatorUserId,
+  /** Stable memory owner key shared across Discord and WhatsApp modes. */
+  creatorMemoryKey: creatorUserId || waConfig.creatorPhone,
+  wa: waConfig,
   creatorMemory: {
     enabled: parseBoolean(process.env.CREATOR_MEMORY_ENABLED, false),
     maxMb: parseInteger(process.env.CREATOR_MEMORY_MAX_MB, 1024, 1, 4096),
