@@ -24,6 +24,7 @@ import {
 } from '../creator/dmEngine.js';
 import {
   getLastCreatorMessageAt,
+  noteCreatorReadReceipt,
   startCreatorCheckins,
 } from '../creatorCheckins.js';
 import { recordError } from '../stats.js';
@@ -73,6 +74,7 @@ const SUBSCRIBED_EVENTS: Array<keyof BaileysEventMap> = [
   'connection.update',
   'creds.update',
   'messages.upsert',
+  'messages.update',
   'presence.update',
 ];
 
@@ -274,7 +276,7 @@ async function safeSendPresenceUpdate(
   }
 }
 
-async function sendFormattedTextTo(jid: string, text: string): Promise<void> {
+async function sendFormattedTextTo(jid: string, text: string): Promise<string | undefined> {
   if (!activeSock || !connected) {
     throw new Error('WhatsApp socket is not connected');
   }
@@ -292,7 +294,9 @@ async function sendFormattedTextTo(jid: string, text: string): Promise<void> {
     if (sent?.message) {
       outboundMessages.set(sentId, sent.message);
     }
+    return sentId;
   }
+  return undefined;
 }
 
 async function safeReadKeys(keys: WAMessageKey[]): Promise<void> {
@@ -318,9 +322,9 @@ async function subscribeCreatorPresence(jid: string): Promise<void> {
 function createWaCreatorTransport(): CreatorTransport {
   return {
     isConnected: () => connected && Boolean(activeSock),
-    async sendText(text: string): Promise<void> {
+    async sendText(text: string): Promise<string | undefined> {
       if (!resolver) throw new Error('WhatsApp identity resolver unavailable');
-      await sendFormattedTextTo(resolver.getPreferredSendJid(), text);
+      return sendFormattedTextTo(resolver.getPreferredSendJid(), text);
     },
     async hasCreatorRepliedSince(timestampMs: number): Promise<boolean> {
       return Math.max(lastInboundCreatorAt, getLastCreatorMessageAt()) > timestampMs;
@@ -364,9 +368,9 @@ function createWaCreatorDmAdapter(): CreatorDmAdapter<WAMessage> {
       getWaPreOpenDelayMs(isUrgent, isActiveChat),
     getAfterReadPauseMs: (isUrgent, isActiveChat) =>
       getWaAfterReadPauseMs(isUrgent, isActiveChat),
-    async sendText(text: string): Promise<void> {
+    async sendText(text: string): Promise<string | undefined> {
       if (!resolver) throw new Error('WhatsApp identity resolver unavailable');
-      await sendFormattedTextTo(resolver.getPreferredSendJid(), text);
+      return sendFormattedTextTo(resolver.getPreferredSendJid(), text);
     },
     async sendTyping(): Promise<void> {
       if (!resolver) return;
@@ -480,7 +484,9 @@ async function handleInboundMessage(msg: WAMessage, sock: WASocket): Promise<voi
     await safeReadKeys([msg.key]);
     const replyJid = msg.key.remoteJid ?? resolver.getPreferredSendJid();
     await executeWaSecretCommand(cmd, {
-      sendReply: (text) => sendFormattedTextTo(replyJid, text),
+      sendReply: async (text) => {
+        await sendFormattedTextTo(replyJid, text);
+      },
       isConnected: () => connected && Boolean(activeSock),
       startedAtMs,
     });
@@ -603,6 +609,37 @@ async function connectSocket(): Promise<void> {
         await handleInboundMessage(msg, sock);
       } catch {
         logger.error('WhatsApp message handler failed');
+      }
+    }
+  });
+
+  sock.ev.on('messages.update', async (updates) => {
+    if (sock !== activeSock || shuttingDown || !resolver) return;
+    for (const entry of updates) {
+      if (sock !== activeSock || shuttingDown) return;
+      try {
+        const msgId = entry.key?.id;
+        const status = entry.update?.status;
+        if (
+          !msgId ||
+          entry.key?.fromMe !== true ||
+          !sentMessageIds.has(msgId) ||
+          typeof status !== 'number' ||
+          status < proto.WebMessageInfo.Status.READ
+        ) {
+          continue;
+        }
+        const matched = await resolver.isCreatorChat(
+          entry.key.remoteJid,
+          undefined,
+          async (lid) => sock.signalRepository?.lidMapping?.getPNForLID?.(lid)
+        );
+        if (!matched || sock !== activeSock || shuttingDown) {
+          continue;
+        }
+        noteCreatorReadReceipt(msgId, Date.now());
+      } catch {
+        logger.error('WhatsApp message status update handler failed');
       }
     }
   });
