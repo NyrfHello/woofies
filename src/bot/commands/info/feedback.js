@@ -2,7 +2,6 @@ import {
   ApplicationIntegrationType,
   InteractionContextType,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 
 /**
@@ -23,7 +22,7 @@ export const feedbackCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     await interaction.reply(
       'Found a bug or have an idea? Open an issue on GitHub:\n' +
         'https://github.com/NyrfHello/woofies/issues'

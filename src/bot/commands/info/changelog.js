@@ -2,7 +2,6 @@ import {
   ApplicationIntegrationType,
   InteractionContextType,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 import { BOT_VERSION } from '../../../version.js';
 
@@ -24,7 +23,7 @@ export const changelogCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     await interaction.reply(
       [
         `**Woofies changelog (v${BOT_VERSION})**`,

@@ -2,17 +2,17 @@ import {
   ApplicationIntegrationType,
   InteractionContextType,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
+import { BOT_VERSION } from '../../../version.js';
 
 /**
- * /ping
- * A tiny health check. If the bot answers, it is online.
+ * /version
+ * Shows which version of the bot is running.
  */
-export const pingCommand = {
+export const versionCommand = {
   data: new SlashCommandBuilder()
-    .setName('ping')
-    .setDescription('Check if the bot is online')
+    .setName('version')
+    .setDescription('Show the bot version')
     .setIntegrationTypes(
       ApplicationIntegrationType.GuildInstall,
       ApplicationIntegrationType.UserInstall
@@ -23,9 +23,7 @@ export const pingCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.reply(
-      `Pong! WebSocket latency: ${interaction.client.ws.ping}ms`
-    );
+  async execute(interaction) {
+    await interaction.reply(`**Woofies** v${BOT_VERSION}`);
   },
 };

@@ -6,13 +6,11 @@ import {
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
-  type ButtonInteraction,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 import { commandMap } from '../index.js';
 
 /** Extra usage help shown by /help command:<name>. */
-const commandDetails: Record<string, string> = {
+const commandDetails = {
   ping: '`/ping` — checks if the bot is online and shows Discord latency.',
   health: '`/health` — checks Discord connection, AI chat config, and recent errors.',
   invite: '`/invite` — shows links to add Woofies to your account or a server.',
@@ -40,7 +38,7 @@ const commandDetails: Record<string, string> = {
 };
 
 /** The help text is split into pages so each stays under Discord's limit. */
-const HELP_PAGES: string[] = [
+const HELP_PAGES = [
   [
     '**Woofies commands — Info**',
     '',
@@ -72,8 +70,8 @@ const HELP_PAGES: string[] = [
 ];
 
 /** Builds one help page with previous/next buttons. */
-function buildHelpPage(pageIndex: number) {
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+function buildHelpPage(pageIndex) {
+  const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`help:${pageIndex - 1}`)
       .setLabel('<')
@@ -98,9 +96,7 @@ function buildHelpPage(pageIndex: number) {
 }
 
 /** Handles the "<" and ">" buttons on a /help message. */
-export async function handleHelpButton(
-  interaction: ButtonInteraction
-): Promise<void> {
+export async function handleHelpButton(interaction) {
   const match = /^help:(\d+)$/.exec(interaction.customId);
 
   if (!match) {
@@ -155,7 +151,7 @@ export const helpCommand = {
         .setRequired(false)
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     const requested = interaction.options
       .getString('command')
       ?.trim()

@@ -3,7 +3,6 @@ import {
   InteractionContextType,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 
 /**
@@ -24,7 +23,7 @@ export const inviteCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     const appId = interaction.applicationId;
     const permissions =
       PermissionFlagsBits.ViewChannel |

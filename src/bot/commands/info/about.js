@@ -2,7 +2,6 @@ import {
   ApplicationIntegrationType,
   InteractionContextType,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 
 /**
@@ -23,7 +22,7 @@ export const aboutCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     await interaction.reply(
       [
         '**Woofies** is a small AI chat Discord bot.',

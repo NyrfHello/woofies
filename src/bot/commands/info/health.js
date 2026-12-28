@@ -2,7 +2,6 @@ import {
   ApplicationIntegrationType,
   InteractionContextType,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 import { isCreatorUser } from '../../../ai/creatorChat.js';
 import { isAiConfigured } from '../../../ai/provider.js';
@@ -27,7 +26,7 @@ export const healthCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     const isCreator = isCreatorUser(interaction.user.id);
     await interaction.reply({
       content: [

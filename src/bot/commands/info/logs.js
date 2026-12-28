@@ -2,7 +2,6 @@ import {
   ApplicationIntegrationType,
   InteractionContextType,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 import { isCreatorUser } from '../../../ai/creatorChat.js';
 import { formatLastError, stats } from '../../../stats.js';
@@ -25,7 +24,7 @@ export const logsCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     const isCreator = isCreatorUser(interaction.user.id);
     const usage = Object.entries(stats.commandUsage)
       .filter(([name, count]) => count > 0 && (isCreator || name !== 'creatorconf'))

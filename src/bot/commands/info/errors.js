@@ -2,12 +2,11 @@ import {
   ApplicationIntegrationType,
   InteractionContextType,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 import { isCreatorUser } from '../../../ai/creatorChat.js';
 import { stats } from '../../../stats.js';
 
-function sanitizePublicError(message: string): string {
+function sanitizePublicError(message) {
   if (/whatsapp|wa:login|\/srv\/|mainmode/i.test(message)) {
     return 'Background service error';
   }
@@ -32,7 +31,7 @@ export const errorsCommand = {
       InteractionContextType.PrivateChannel
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     const isCreator = isCreatorUser(interaction.user.id);
     const recent = [...stats.recentErrors].reverse();
 

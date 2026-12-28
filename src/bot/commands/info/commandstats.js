@@ -2,7 +2,6 @@ import {
   ApplicationIntegrationType,
   InteractionContextType,
   SlashCommandBuilder,
-  type ChatInputCommandInteraction,
 } from 'discord.js';
 import { isCreatorUser } from '../../../ai/creatorChat.js';
 import { stats } from '../../../stats.js';
@@ -32,7 +31,7 @@ export const commandStatsCommand = {
         .setRequired(true)
     ),
 
-  async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+  async execute(interaction) {
     const name = interaction.options
       .getString('command', true)
       .trim()
