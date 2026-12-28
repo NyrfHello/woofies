@@ -8,7 +8,7 @@ export interface StoredMessageRef {
 
 /** Platform-agnostic transport used by proactive creator check-ins. */
 export interface CreatorTransport {
-  sendText(text: string): Promise<void>;
+  sendText(text: string): Promise<string | void>;
   isConnected?(): boolean;
   hasCreatorRepliedSince(timestampMs: number): Promise<boolean>;
   /**
@@ -33,7 +33,7 @@ export interface IncomingCreatorMessage<TMessageRef> {
 export interface CreatorDmAdapter<TMessageRef> {
   conversationKey: string;
   rateLimitKey: string;
-  sendText(text: string): Promise<void>;
+  sendText(text: string): Promise<string | void>;
   sendTyping(): Promise<void>;
   sendTypingPaused?(): Promise<void>;
   isConnected?(): boolean;
