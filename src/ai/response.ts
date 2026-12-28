@@ -237,6 +237,40 @@ export function shortenReduplication(value: string): string {
     .join('');
 }
 
+/** Doubles single casual question marks (e.g. "ngapain?" -> "ngapain??") outside code, URLs, shortcodes, markup, and emoticons. */
+function doubleQuestionMarks(text: string): string {
+  if (!text.includes('?')) {
+    return text;
+  }
+
+  return text
+    .split(PROTECTED_CASUAL_PUNCT_PATTERN)
+    .map((segment, index) =>
+      index % 2 === 1
+        ? segment
+        : segment.replace(/(?<![?!])\?(?![?!])/g, '??')
+    )
+    .join('');
+}
+
+/** Splits a line at sentence boundaries while keeping inline code and URLs intact. */
+function splitSentencesPreservingCode(line: string): string[] {
+  const tokens: string[] = [];
+  const placeholder = (index: number) => `\u0000CODE${index}\u0000`;
+  const masked = line.replace(PROTECTED_CODE_OR_URL_PATTERN, (match) => {
+    const idx = tokens.push(match) - 1;
+    return placeholder(idx);
+  });
+  return masked
+    .split(SENTENCE_SPLIT_PATTERN)
+    .map((part) =>
+      part
+        .replace(/\u0000CODE(\d+)\u0000/g, (_m, idx) => tokens[Number(idx)] ?? '')
+        .trim()
+    )
+    .filter(Boolean);
+}
+
 /** Cleans provider output and makes up to four natural Discord message bubbles. */
 export function splitReply(
   value: string,
@@ -264,7 +298,7 @@ export function splitReply(
   const rawParts = text
     .split(/\n+/)
     .flatMap((line) => (creatorStyle ? splitAfterEmoticons(line.trim()) : [line.trim()]))
-    .flatMap((line) => line.split(SENTENCE_SPLIT_PATTERN))
+    .flatMap((line) => splitSentencesPreservingCode(line))
     .flatMap((part) =>
       creatorStyle
         ? splitOnBalancedComma(part.trim(), minBubbleChars, 0, true)
@@ -272,7 +306,7 @@ export function splitReply(
     )
     .map((part) =>
       creatorStyle
-        ? shortenReduplication(stripCasualPunctuation(part))
+        ? doubleQuestionMarks(shortenReduplication(stripCasualPunctuation(part)))
         : part
     )
     .filter(Boolean);
