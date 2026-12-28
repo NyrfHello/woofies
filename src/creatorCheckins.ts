@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Client } from 'discord.js';
 import { config } from './config.js';
+import type { CreatorTransport } from './creator/types.js';
 import { settings } from './settings.js';
 import { logger } from './utils/logger.js';
 import { writeFileAtomic } from './utils/atomicWrite.js';
@@ -24,6 +24,8 @@ import {
   isWithinSleepHours,
   nextSleepEndAt,
 } from './ai/schedule.js';
+import { hasPendingSleepReply } from './ai/sleepQueue.js';
+import { isCreatorDmBusy } from './creator/dmEngine.js';
 import {
   parseReactionReply,
   splitReply,
@@ -135,9 +137,12 @@ function readState(): CreatorCheckinState {
 
 const state = readState();
 
-let client: Client | null = null;
+let transport: CreatorTransport | null = null;
+let initialized = false;
+let offlineRetryUntil = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let processing = false;
+const OFFLINE_RETRY_DELAY_MS = 60_000;
 
 function saveState(): void {
   try {
@@ -150,9 +155,13 @@ function saveState(): void {
 function isEnabledAndConfigured(): boolean {
   return Boolean(
     settings.creatorCheckinsEnabled &&
-      config.creatorUserId &&
+      config.creatorMemoryKey &&
       isAiConfigured()
   );
+}
+
+function isTransportConnected(): boolean {
+  return transport?.isConnected ? transport.isConnected() : Boolean(transport);
 }
 
 function randomDelayAt(now: number, minHours: number, maxHours: number): number {
@@ -240,11 +249,12 @@ function clearTimer(): void {
 
 function scheduleAt(timestamp: number): void {
   clearTimer();
-  if (!client || !Number.isFinite(timestamp) || timestamp <= 0) {
+  if (!transport || !Number.isFinite(timestamp) || timestamp <= 0) {
     return;
   }
 
-  const delay = Math.max(0, timestamp - Date.now());
+  const effectiveTimestamp = Math.max(timestamp, offlineRetryUntil);
+  const delay = Math.max(0, effectiveTimestamp - Date.now());
   timer = setTimeout(() => {
     timer = null;
     void processDue();
@@ -254,7 +264,7 @@ function scheduleAt(timestamp: number): void {
 
 function refreshSchedule(): void {
   clearTimer();
-  if (!client || !isEnabledAndConfigured()) {
+  if (!transport || !isEnabledAndConfigured()) {
     return;
   }
 
@@ -284,41 +294,48 @@ function refreshSchedule(): void {
   scheduleAt(wakeAt);
 }
 
-/** Starts the creator DM check-in scheduler after the client is ready. */
-export function startCreatorCheckins(botClient: Client): void {
-  client = botClient;
+/** Starts or refreshes the creator DM check-in scheduler with a platform transport. */
+export function startCreatorCheckins(creatorTransport: CreatorTransport): void {
+  transport = creatorTransport;
+  if (isTransportConnected()) {
+    offlineRetryUntil = 0;
+  }
 
   if (!isEnabledAndConfigured()) {
+    initialized = true;
     refreshSchedule();
     return;
   }
 
   const now = Date.now();
-  if (
-    state.awaitingReply &&
-    state.followUpAt > 0 &&
-    state.followUpAt <= now &&
-    state.pendingCheckinAt > 0 &&
-    now - state.pendingCheckinAt > MAX_STALE_PENDING_MS
-  ) {
-    // Too old to send a late follow-up; stay paused until the creator replies.
-    state.followUpAt = 0;
-    saveState();
-  }
+  if (!initialized) {
+    initialized = true;
+    if (
+      state.awaitingReply &&
+      state.followUpAt > 0 &&
+      state.followUpAt <= now &&
+      state.pendingCheckinAt > 0 &&
+      now - state.pendingCheckinAt > MAX_STALE_PENDING_MS
+    ) {
+      // Too old to send a late follow-up; stay paused until the creator replies.
+      state.followUpAt = 0;
+      saveState();
+    }
 
-  if (
-    !state.awaitingReply &&
-    !state.quietUntilReply &&
-    (state.nextCheckinAt <= 0 || state.nextCheckinAt <= now)
-  ) {
-    assignNextCheckin(rollNextCheckin(now));
-    saveState();
+    if (
+      !state.awaitingReply &&
+      !state.quietUntilReply &&
+      (state.nextCheckinAt <= 0 || state.nextCheckinAt <= now)
+    ) {
+      assignNextCheckin(rollNextCheckin(now));
+      saveState();
+    }
   }
 
   refreshSchedule();
 }
 
-/** Re-evaluates the schedule after /creatorconf or /resetsettings changes. */
+/** Re-evaluates the schedule after /creatorconf, !checkins, or /resetsettings changes. */
 export function refreshCreatorCheckins(): void {
   if (
     isEnabledAndConfigured() &&
@@ -335,7 +352,9 @@ export function refreshCreatorCheckins(): void {
 /** Stops the scheduler timer during shutdown. */
 export function stopCreatorCheckins(): void {
   clearTimer();
-  client = null;
+  transport = null;
+  initialized = false;
+  offlineRetryUntil = 0;
 }
 
 /** True when a message looks like a good-night message. */
@@ -404,27 +423,15 @@ export function noteCreatorMessage(text: string): void {
 }
 
 async function hasCreatorRepliedSince(timestamp: number): Promise<boolean> {
-  if (!client || !config.creatorUserId || timestamp <= 0) {
+  if (!transport || !config.creatorMemoryKey || timestamp <= 0) {
     return false;
   }
 
   try {
-    const creator = await client.users.fetch(config.creatorUserId);
-    const channel = await creator.createDM();
-    const messages = await channel.messages.fetch({ limit: 10 });
-    for (const message of messages.values()) {
-      if (
-        message.author.id === config.creatorUserId &&
-        message.createdTimestamp > timestamp
-      ) {
-        return true;
-      }
-    }
+    return await transport.hasCreatorRepliedSince(timestamp);
   } catch {
-    // If DM history cannot be fetched, continue with the normal flow.
+    return false;
   }
-
-  return false;
 }
 
 function scheduleNextAfterReply(now: number): void {
@@ -496,9 +503,34 @@ async function sendProactive(
   kind: 'checkin' | 'followup',
   triggeredAt: number
 ): Promise<void> {
-  if (!client || !config.creatorUserId || !isEnabledAndConfigured()) {
+  if (!transport || !config.creatorMemoryKey || !isEnabledAndConfigured()) {
     return;
   }
+  if (!isTransportConnected()) {
+    offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
+    return;
+  }
+
+  const activeTransport = transport;
+  const deferToWake = (): void => {
+    const deferredAt = nextSleepEndAt();
+    state.busyReleaseAt = undefined;
+    if (kind === 'followup') {
+      state.followUpAt = deferredAt;
+    } else {
+      state.nextCheckinAt = deferredAt;
+    }
+    saveState();
+  };
+  const shouldCancel = (): boolean =>
+    !transport ||
+    !isEnabledAndConfigured() ||
+    !isTransportConnected() ||
+    state.quietUntilReply ||
+    state.lastCreatorMessageAt >= triggeredAt ||
+    isWithinQuietHours() ||
+    (kind === 'checkin' && state.awaitingReply) ||
+    (kind === 'followup' && (!state.awaitingReply || state.followUpAt <= 0));
 
   try {
     const timeNote = buildCreatorTimeNote(state.lastCreatorMessageAt);
@@ -513,28 +545,12 @@ async function sendProactive(
       scheduleNote: buildSchedulePrompt(getPartnerDayContext()),
     });
 
-    if (
-      !isEnabledAndConfigured() ||
-      state.quietUntilReply ||
-      state.lastCreatorMessageAt >= triggeredAt
-    ) {
-      return;
-    }
-    if (isWithinQuietHours()) {
-      const deferredAt = nextSleepEndAt();
-      state.busyReleaseAt = undefined;
-      if (kind === 'followup') {
-        state.followUpAt = deferredAt;
-      } else {
-        state.nextCheckinAt = deferredAt;
+    if (shouldCancel()) {
+      if (isWithinQuietHours()) {
+        deferToWake();
+      } else if (!isTransportConnected()) {
+        offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
       }
-      saveState();
-      return;
-    }
-    if (kind === 'checkin' && state.awaitingReply) {
-      return;
-    }
-    if (kind === 'followup' && (!state.awaitingReply || state.followUpAt <= 0)) {
       return;
     }
 
@@ -553,13 +569,41 @@ async function sendProactive(
     }
     const text = Math.random() < 0.65 ? stretchEndingLetter(rawText) : rawText;
 
-    const creator = await client.users.fetch(config.creatorUserId);
-    await creator.send({
-      content: text,
-      allowedMentions: { parse: [] },
-    });
+    let sessionStarted = false;
+    try {
+      if (activeTransport.beforeSendProactive) {
+        sessionStarted = await activeTransport.beforeSendProactive(shouldCancel);
+        if (!sessionStarted) {
+          if (isWithinQuietHours()) {
+            deferToWake();
+          } else if (!isTransportConnected()) {
+            offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
+          }
+          return;
+        }
+      }
+      if (shouldCancel()) {
+        if (isWithinQuietHours()) {
+          deferToWake();
+        } else if (!isTransportConnected()) {
+          offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
+        }
+        return;
+      }
+      await activeTransport.sendText(text);
+    } finally {
+      if (sessionStarted) {
+        activeTransport.afterSendProactive?.();
+      }
+    }
 
     const sentAt = Date.now();
+    offlineRetryUntil = 0;
+    // Save assistant message, but never overwrite a reply/goodnight/focus that arrived mid-send.
+    saveCreatorAssistantMessage(text);
+    if (state.lastCreatorMessageAt >= triggeredAt || state.quietUntilReply) {
+      return;
+    }
     state.awaitingReply = true;
     state.pendingCheckinAt = sentAt;
     if (kind === 'checkin') {
@@ -572,10 +616,13 @@ async function sendProactive(
     state.quietUntilReply = false;
     state.quietReason = undefined;
     saveState();
-    saveCreatorAssistantMessage(text);
   } catch {
     logger.error('Could not send creator check-in');
     if (state.lastCreatorMessageAt >= triggeredAt) {
+      return;
+    }
+    if (!isTransportConnected()) {
+      offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
       return;
     }
     resetAfterFailedCycle();
@@ -586,11 +633,26 @@ async function processDue(): Promise<void> {
   if (processing) {
     return;
   }
-  if (!client || !isEnabledAndConfigured() || state.quietUntilReply) {
+  if (!transport || !isEnabledAndConfigured() || state.quietUntilReply) {
     return;
   }
 
   const now = Date.now();
+  if (now < offlineRetryUntil) {
+    refreshSchedule();
+    return;
+  }
+  if (!isTransportConnected()) {
+    offlineRetryUntil = now + OFFLINE_RETRY_DELAY_MS;
+    refreshSchedule();
+    return;
+  }
+  if (hasPendingSleepReply() || isCreatorDmBusy()) {
+    offlineRetryUntil = now + 30_000;
+    refreshSchedule();
+    return;
+  }
+  offlineRetryUntil = 0;
   if (applyBusyRelease(now)) {
     const activeTarget = state.awaitingReply
       ? state.followUpAt
@@ -686,7 +748,7 @@ export interface CreatorCheckinStatus {
 export function getCreatorCheckinStatus(): CreatorCheckinStatus {
   return {
     enabled: settings.creatorCheckinsEnabled,
-    configured: Boolean(config.creatorUserId) && isAiConfigured(),
+    configured: Boolean(config.creatorMemoryKey) && isAiConfigured(),
     awaitingReply: state.awaitingReply,
     quietUntilReply: state.quietUntilReply,
     quietReason: state.quietReason,
