@@ -37,6 +37,9 @@ const AFTERNOON_RELEASE_WINDOW_MS = 40 * 60_000;
 const BUSY_DELAY_MULTIPLIER = 2;
 const MAX_STALE_PENDING_MS = 24 * HOUR_MS;
 const PROACTIVE_MESSAGE_MAX_CHARS = 400;
+const READ_FOLLOWUP_MIN_MS = 5 * 60_000;
+const READ_FOLLOWUP_MAX_MS = 10 * 60_000;
+const READ_FOLLOWUP_MAX_AGE_MS = 60 * 60_000;
 
 const GOODNIGHT_PATTERNS = [
   /\bgood\s*night\b/i,
@@ -84,6 +87,10 @@ interface CreatorCheckinState {
   quietReason?: QuietReason;
   lastCreatorMessageAt: number;
   busyReleaseAt?: number;
+  lastBotMessageId?: string;
+  lastBotMessageAt?: number;
+  readFollowUpAt?: number;
+  readFollowUpSent?: boolean;
 }
 
 function defaultState(): CreatorCheckinState {
@@ -128,6 +135,13 @@ function readState(): CreatorCheckinState {
       quietReason,
       lastCreatorMessageAt: timestampValue(data.lastCreatorMessageAt),
       busyReleaseAt: timestampValue(data.busyReleaseAt) || undefined,
+      lastBotMessageId:
+        typeof data.lastBotMessageId === 'string' && data.lastBotMessageId.trim()
+          ? data.lastBotMessageId.trim()
+          : undefined,
+      lastBotMessageAt: timestampValue(data.lastBotMessageAt) || undefined,
+      readFollowUpAt: timestampValue(data.readFollowUpAt) || undefined,
+      readFollowUpSent: data.readFollowUpSent === true,
     };
   } catch {
     logger.error('Could not read creator check-in state; starting fresh');
@@ -272,6 +286,25 @@ function refreshSchedule(): void {
     return;
   }
 
+  if (state.readFollowUpAt && state.readFollowUpAt > 0 && !state.readFollowUpSent) {
+    let wakeAt = state.readFollowUpAt;
+    if (state.awaitingReply && state.followUpAt > 0) {
+      const regularWake =
+        state.busyReleaseAt && state.busyReleaseAt < state.followUpAt
+          ? state.busyReleaseAt
+          : state.followUpAt;
+      wakeAt = Math.min(wakeAt, regularWake);
+    } else if (!state.awaitingReply && state.nextCheckinAt > 0) {
+      const regularWake =
+        state.busyReleaseAt && state.busyReleaseAt < state.nextCheckinAt
+          ? state.busyReleaseAt
+          : state.nextCheckinAt;
+      wakeAt = Math.min(wakeAt, regularWake);
+    }
+    scheduleAt(wakeAt);
+    return;
+  }
+
   if (state.awaitingReply) {
     if (state.followUpAt > 0) {
       const wakeAt =
@@ -319,6 +352,18 @@ export function startCreatorCheckins(creatorTransport: CreatorTransport): void {
     ) {
       // Too old to send a late follow-up; stay paused until the creator replies.
       state.followUpAt = 0;
+      saveState();
+    }
+
+    if (
+      state.readFollowUpAt &&
+      state.readFollowUpAt > 0 &&
+      (state.lastBotMessageAt ?? 0) > 0 &&
+      now - (state.lastBotMessageAt ?? 0) >
+        READ_FOLLOWUP_MAX_AGE_MS + READ_FOLLOWUP_MAX_MS
+    ) {
+      state.readFollowUpAt = undefined;
+      state.lastBotMessageId = undefined;
       saveState();
     }
 
@@ -380,6 +425,70 @@ export function getCreatorSilentHours(now = Date.now()): number {
   return (now - state.lastCreatorMessageAt) / HOUR_MS;
 }
 
+function clearReadFollowUpState(): void {
+  state.lastBotMessageId = undefined;
+  state.lastBotMessageAt = undefined;
+  state.readFollowUpAt = undefined;
+  state.readFollowUpSent = false;
+}
+
+/**
+ * Tracks the bot's latest outbound text message ID so a blue-tick read receipt
+ * without a reply can trigger one casual double-chat 5–10 minutes later.
+ */
+export function noteBotMessageSent(
+  messageId: string | undefined,
+  text: string,
+  sentAt = Date.now()
+): void {
+  state.readFollowUpAt = undefined;
+  state.readFollowUpSent = false;
+  if (!messageId || !text.trim() || state.quietUntilReply || isGoodnightText(text)) {
+    state.lastBotMessageId = undefined;
+    state.lastBotMessageAt = undefined;
+    saveState();
+    refreshSchedule();
+    return;
+  }
+  state.lastBotMessageId = messageId;
+  state.lastBotMessageAt = sentAt;
+  saveState();
+  refreshSchedule();
+}
+
+/**
+ * Arms a single 5–10 minute double-chat timer when the creator reads the bot's
+ * latest outbound message without replying.
+ */
+export function noteCreatorReadReceipt(
+  messageId: string,
+  readAt = Date.now()
+): void {
+  if (!messageId || !isEnabledAndConfigured() || state.quietUntilReply) {
+    return;
+  }
+  if (state.readFollowUpSent || (state.readFollowUpAt && state.readFollowUpAt > 0)) {
+    return;
+  }
+  if (!state.lastBotMessageId || state.lastBotMessageId !== messageId) {
+    return;
+  }
+  const sentAt = state.lastBotMessageAt ?? 0;
+  if (sentAt <= 0 || state.lastCreatorMessageAt >= sentAt) {
+    return;
+  }
+  if (isWithinQuietHours(readAt) || readAt - sentAt > READ_FOLLOWUP_MAX_AGE_MS) {
+    return;
+  }
+
+  const delayMs =
+    READ_FOLLOWUP_MIN_MS +
+    Math.floor(Math.random() * (READ_FOLLOWUP_MAX_MS - READ_FOLLOWUP_MIN_MS + 1));
+  state.readFollowUpAt = readAt + delayMs;
+  saveState();
+  refreshSchedule();
+}
+
 /**
  * Records a creator DM message: replies cancel follow-ups and reschedule
  * the next check-in, while good-night or focus-mode messages pause proactive
@@ -388,6 +497,7 @@ export function getCreatorSilentHours(now = Date.now()): number {
 export function noteCreatorMessage(text: string): void {
   const now = Date.now();
   state.lastCreatorMessageAt = now;
+  clearReadFollowUpState();
 
   const pauseReason: QuietReason | undefined = isGoodnightText(text)
     ? 'goodnight'
@@ -440,6 +550,7 @@ function scheduleNextAfterReply(now: number): void {
   state.followUpAt = 0;
   state.quietUntilReply = false;
   state.quietReason = undefined;
+  clearReadFollowUpState();
   assignNextCheckin(rollNextCheckin(now));
   saveState();
 }
@@ -448,6 +559,7 @@ function resetAfterFailedCycle(): void {
   state.awaitingReply = false;
   state.pendingCheckinAt = 0;
   state.followUpAt = 0;
+  clearReadFollowUpState();
   if (state.quietUntilReply) {
     state.nextCheckinAt = 0;
     state.busyReleaseAt = undefined;
@@ -501,7 +613,8 @@ function applyBusyRelease(now: number): boolean {
 
 async function sendProactive(
   kind: 'checkin' | 'followup',
-  triggeredAt: number
+  triggeredAt: number,
+  options: { readWithoutReply?: boolean } = {}
 ): Promise<void> {
   if (!transport || !config.creatorMemoryKey || !isEnabledAndConfigured()) {
     return;
@@ -511,8 +624,14 @@ async function sendProactive(
     return;
   }
 
+  const isReadFollowUp = options.readWithoutReply === true;
   const activeTransport = transport;
   const deferToWake = (): void => {
+    if (isReadFollowUp) {
+      state.readFollowUpAt = undefined;
+      saveState();
+      return;
+    }
     const deferredAt = nextSleepEndAt();
     state.busyReleaseAt = undefined;
     if (kind === 'followup') {
@@ -530,7 +649,13 @@ async function sendProactive(
     state.lastCreatorMessageAt >= triggeredAt ||
     isWithinQuietHours() ||
     (kind === 'checkin' && state.awaitingReply) ||
-    (kind === 'followup' && (!state.awaitingReply || state.followUpAt <= 0));
+    (kind === 'followup' &&
+      (isReadFollowUp
+        ? !state.readFollowUpAt ||
+          Boolean(state.readFollowUpSent) ||
+          (state.lastBotMessageAt ?? 0) <= 0 ||
+          state.lastCreatorMessageAt >= (state.lastBotMessageAt ?? 0)
+        : !state.awaitingReply || state.followUpAt <= 0));
 
   try {
     const timeNote = buildCreatorTimeNote(state.lastCreatorMessageAt);
@@ -543,6 +668,7 @@ async function sendProactive(
       memoryNote,
       moodNote: buildMoodPrompt(mood),
       scheduleNote: buildSchedulePrompt(getPartnerDayContext()),
+      readWithoutReply: isReadFollowUp,
     });
 
     if (shouldCancel()) {
@@ -570,6 +696,7 @@ async function sendProactive(
     const text = Math.random() < 0.65 ? stretchEndingLetter(rawText) : rawText;
 
     let sessionStarted = false;
+    let sentId: string | undefined;
     try {
       if (activeTransport.beforeSendProactive) {
         sessionStarted = await activeTransport.beforeSendProactive(shouldCancel);
@@ -590,7 +717,10 @@ async function sendProactive(
         }
         return;
       }
-      await activeTransport.sendText(text);
+      const sendResult = await activeTransport.sendText(text);
+      if (typeof sendResult === 'string' && sendResult) {
+        sentId = sendResult;
+      }
     } finally {
       if (sessionStarted) {
         activeTransport.afterSendProactive?.();
@@ -608,8 +738,21 @@ async function sendProactive(
     state.pendingCheckinAt = sentAt;
     if (kind === 'checkin') {
       assignFollowUp(rollFollowUp(sentAt));
+      state.readFollowUpAt = undefined;
+      state.readFollowUpSent = false;
+      if (sentId && !isGoodnightText(text)) {
+        state.lastBotMessageId = sentId;
+        state.lastBotMessageAt = sentAt;
+      } else {
+        state.lastBotMessageId = undefined;
+        state.lastBotMessageAt = undefined;
+      }
     } else {
       state.followUpAt = 0;
+      state.readFollowUpAt = undefined;
+      state.readFollowUpSent = true;
+      state.lastBotMessageId = undefined;
+      state.lastBotMessageAt = sentAt;
       state.busyReleaseAt = undefined;
     }
     state.nextCheckinAt = 0;
@@ -653,6 +796,39 @@ async function processDue(): Promise<void> {
     return;
   }
   offlineRetryUntil = 0;
+  if (
+    state.readFollowUpAt &&
+    state.readFollowUpAt > 0 &&
+    !state.readFollowUpSent &&
+    state.readFollowUpAt <= now
+  ) {
+    const lastBotAt = state.lastBotMessageAt ?? 0;
+    const isStaleRead =
+      lastBotAt <= 0 ||
+      now - lastBotAt > READ_FOLLOWUP_MAX_AGE_MS + READ_FOLLOWUP_MAX_MS;
+    if (isStaleRead || state.lastCreatorMessageAt >= lastBotAt || isWithinQuietHours(now)) {
+      state.readFollowUpAt = undefined;
+      if (isStaleRead) {
+        state.lastBotMessageId = undefined;
+      }
+      saveState();
+      refreshSchedule();
+      return;
+    }
+    processing = true;
+    try {
+      if (await hasCreatorRepliedSince(lastBotAt)) {
+        scheduleNextAfterReply(Date.now());
+        return;
+      }
+      await sendProactive('followup', now, { readWithoutReply: true });
+    } finally {
+      processing = false;
+      refreshSchedule();
+    }
+    return;
+  }
+
   if (applyBusyRelease(now)) {
     const activeTarget = state.awaitingReply
       ? state.followUpAt
