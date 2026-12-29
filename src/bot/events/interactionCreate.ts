@@ -1,4 +1,8 @@
-import { MessageFlags } from 'discord.js';
+import {
+  MessageFlags,
+  type Interaction,
+  type InteractionReplyOptions,
+} from 'discord.js';
 import { recordCommandUse, recordError } from '../../stats.js';
 import { commandMap } from '../commands/index.js';
 import { handleHelpButton } from '../commands/info/help.js';
@@ -8,16 +12,13 @@ import { logger } from '../../utils/logger.js';
  * Returns true if Discord no longer accepts a response to this interaction.
  * This usually means the bot received the command too late (for example
  * because the network was slow) and the 3 second response window passed.
- *
- * @param {unknown} error
- * @returns {boolean}
  */
-function isExpiredInteractionError(error) {
+function isExpiredInteractionError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null || !('code' in error)) {
     return false;
   }
 
-  const code = error.code;
+  const code = (error as { code?: unknown }).code;
 
   // 10062 = Unknown interaction, 40060 = Interaction already acknowledged.
   return code === 10062 || code === 40060;
@@ -26,11 +27,10 @@ function isExpiredInteractionError(error) {
 /**
  * Runs whenever someone uses a slash command.
  * Finds the matching command in our list and calls its execute().
- *
- * @param {import('discord.js').Interaction} interaction
- * @returns {Promise<void>}
  */
-export async function handleInteractionCreate(interaction) {
+export async function handleInteractionCreate(
+  interaction: Interaction
+): Promise<void> {
   // Handle the previous/next buttons on the /help message.
   if (interaction.isButton()) {
     if (interaction.customId.startsWith('help:')) {
@@ -72,8 +72,7 @@ export async function handleInteractionCreate(interaction) {
     recordError('Command failed');
 
     // Tell the user something went wrong, without crashing the bot.
-    /** @type {import('discord.js').InteractionReplyOptions} */
-    const reply = {
+    const reply: InteractionReplyOptions = {
       content: 'Something went wrong while running that command.',
       flags: MessageFlags.Ephemeral,
     };

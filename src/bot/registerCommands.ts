@@ -1,4 +1,4 @@
-import { REST, Routes } from 'discord.js';
+import { REST, Routes, type Client } from 'discord.js';
 import { commands } from './commands/index.js';
 import { config } from '../config.js';
 
@@ -9,11 +9,8 @@ import { config } from '../config.js';
  * and user-installed apps only work when they are global. Do not also
  * register copies in a server, or Discord shows every command twice.
  * Global commands can take up to about an hour to show up after changes.
- *
- * @param {import('discord.js').Client<true>} client
- * @returns {Promise<void>}
  */
-export async function registerCommands(client) {
+export async function registerCommands(client: Client<true>): Promise<void> {
   const body = commands.map((command) => command.data.toJSON());
   const rest = new REST().setToken(config.token);
 
