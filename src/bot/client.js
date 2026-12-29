@@ -1,7 +1,6 @@
 import { Client, Events, GatewayIntentBits, Partials, Routes } from 'discord.js';
 import { Agent } from 'undici';
 import { config } from '../config.js';
-import type { CreatorTransport } from '../creator/types.js';
 import { startPresenceStatusSync } from './presence.js';
 import { registerCommands } from './registerCommands.js';
 import { handleInteractionCreate } from './events/interactionCreate.js';
@@ -13,10 +12,14 @@ import {
   initCreatorSleepDelivery,
 } from './events/messageCreate.js';
 
-function createDiscordCreatorTransport(readyClient: Client): CreatorTransport {
+/**
+ * @param {Client} readyClient
+ * @returns {import('../creator/types.js').CreatorTransport}
+ */
+function createDiscordCreatorTransport(readyClient) {
   return {
     isConnected: () => readyClient.isReady(),
-    async sendText(text: string): Promise<void> {
+    async sendText(text) {
       if (!config.creatorUserId) {
         throw new Error('BOT_CREATOR_ID is not configured');
       }
@@ -26,7 +29,7 @@ function createDiscordCreatorTransport(readyClient: Client): CreatorTransport {
         allowedMentions: { parse: [] },
       });
     },
-    async hasCreatorRepliedSince(timestampMs: number): Promise<boolean> {
+    async hasCreatorRepliedSince(timestampMs) {
       if (!config.creatorUserId || timestampMs <= 0) {
         return false;
       }
@@ -50,8 +53,10 @@ function createDiscordCreatorTransport(readyClient: Client): CreatorTransport {
  * Creates the Discord client and wires up all listeners.
  * Message intents enable opt-in chat replies while keeping slash commands
  * and scheduled posts available.
+ *
+ * @returns {Client}
  */
-export function createClient(): Client {
+export function createClient() {
   // Discord only allows 3 seconds to acknowledge a slash command. On a slow
   // connection, setting up a brand new HTTPS connection can take longer than
   // that, so keep the REST connection alive between requests.
