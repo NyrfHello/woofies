@@ -165,19 +165,28 @@ const CLOSING_ACK_TOKEN =
   '(?:ok+e*y*a*|okay+|okaey+|okie+|sip+|siap+|iya+|ya+p?|yup+|yep+|yes+|yoi+|ho+h+|he+h+|makasih+|makasi+|thanks+|thank\\s+you+|thx|tengkyu|noted|baik(?:lah)?|ya\\s*udah|udah)';
 const CLOSING_FILLER_TOKEN =
   '(?:deh|ya+|nih|kok|dong|banget|bae+|beb+|sayang+|sya+|sha+|masha|saa+)';
+// Deduplicated prefix token (omits `ya+`, which is already in CLOSING_ACK_TOKEN) to avoid exponential backtracking.
+const LAST_CHAT_PREFIX_TOKEN =
+  '(?:ok+e*y*a*|okay+|okaey+|okie+|sip+|siap+|iya+|yap?|yup+|yep+|yes+|yoi+|ho+h+|he+h+|makasih+|makasi+|thanks+|thank\\s+you+|thx|tengkyu|noted|baik(?:lah)?|ya\\s*udah|udah|deh|nih|kok|dong|banget|bae+|beb+|sayang+|sya+|sha+|masha|saa+|ini|dah|aku)';
 const CLOSING_ACK_PATTERN = new RegExp(
   `^${CLOSING_ACK_TOKEN}(?:\\s+${CLOSING_ACK_TOKEN})*(?:\\s+${CLOSING_FILLER_TOKEN})*$`,
   'i'
 );
 const CLOSING_LOVE_PATTERN =
-  /^(?:(?:ok+e*y*a*|okay+|iya+|ya+|gn|good\s*night|nighty\s*night|sweet\s+dreams)(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))?[,\s]+)?(?:i\s+)?(?:love\s+(?:you|u)|luv\s+u)(?:\s+(?:too|more|so\s+much))?(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$/i;
+  /^(?:(?:ok+e*y*a*|okay+|iya+|ya+|gn+|good\s*night+|nighty\s*night+|sweet\s+dreams+)(?:\s+(?:too+|juga+|bae+|beb+|sayang+|sya+|sha+|masha|saa+))*[,\s]+)?(?:i\s+)?(?:love\s+(?:you+|u)|luv\s+u)(?:\s+(?:too+|more+|so\s+much))?(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$/i;
+const CLOSING_LOVE_TOO_PATTERN = /\b(?:love\s+(?:you+|u)|luv\s+u)\s+too+\b/i;
 const CLOSING_GOODNIGHT_PATTERN =
-  /^(?:(?:ok+e*y*a*|okay+|iya+|ya+|ya\s*udah)(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))?[,\s]+)?(?:good\s*night|nighty\s*night|sweet\s+dreams|gn|selamat\s+tidur|met\s+tidur|(?:aku\s+)?(?:mau|pengen|otw)\s+(?:tidur|bobo)(?:\s+dulu)?|(?:tidur|bobo)\s+dulu)(?:\s+(?:ya+|deh|bae+|beb+|sayang+|sya+|sha+|masha|saa+))*(?:[,\s]+(?:i\s+)?(?:love\s+(?:you|u)|luv\s+u)(?:\s+(?:too|more|so\s+much))?)?(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$/i;
+  /^(?:(?:ok+e*y*a*|okay+|iya+|ya+|ya\s*udah)(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))?[,\s]+)?(?:good\s*night+|nighty\s*night+|sweet\s+dreams+|gn+|selamat\s+tidur|met\s+tidur|(?:aku\s+)?(?:mau|pengen|otw)\s+(?:tidur|bobo)(?:\s+dulu+)?|(?:tidur|bobo)\s+dulu+)(?:\s+(?:too+|juga+|ya+|deh|bae+|beb+|sayang+|sya+|sha+|masha|saa+))*(?:[,\s]+(?:sweet\s+dreams+|(?:i\s+)?(?:love\s+(?:you+|u)|luv\s+u)(?:\s+(?:too+|more+|so\s+much))?))?(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$/i;
+const CLOSING_GOODMORNING_PATTERN =
+  /^(?:(?:ok+e*y*a*|okay+|iya+|ya+|ya\s*udah)(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))?[,\s]+)?(?:good\s*morning+|morning+|gm|selamat\s+pagi+|met\s+pagi+|pagi+)(?:\s+(?:too+|juga+|ya+|deh|bae+|beb+|sayang+|sya+|sha+|masha|saa+))*(?:[,\s]+have\s+a\s+(?:great|nice)\s+day(?:\s+(?:too+|juga+|ya+|bae+|beb+|sayang+|sya+|sha+|masha|saa+))*)?(?:[,\s]+(?:i\s+)?(?:love\s+(?:you+|u)|luv\s+u)(?:\s+(?:too+|more+|so\s+much))?)?(?:\s+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$/i;
+const GOODMORNING_TEXT_PATTERN =
+  /\b(?:good\s*morning+|selamat\s+pagi+|met\s+pagi+)\b|^(?:(?:hai+|halo+|hey+|iya+|ya+|oke+|okay+|okey+|hehe+)\s+)*(?:morning+|gm|pagi+)(?:\s+(?:juga+|too+|ya+|bae+|beb+|sayang+|sya+|sha+|masha|saa+))*[^\p{L}\p{N}\n]*$/imu;
 const EXPLICIT_LAST_CHAT_PATTERN = new RegExp(
-  `^(?:(?:${CLOSING_ACK_TOKEN}|${CLOSING_FILLER_TOKEN}|ini|dah|aku)[,\\s]+)*last\\s*chat+s?(?:[,\\s]+(?:di\\s+aku+|dulu|aja|${CLOSING_FILLER_TOKEN}))*$`,
+  `^(?:${LAST_CHAT_PREFIX_TOKEN}[,\\s]+)*last\\s*chat+(?:s|nya+)?(?:[,\\s]+(?:di\\s+aku+|dulu+|aja+|${CLOSING_FILLER_TOKEN}))*$`,
   'i'
 );
-const ASSISTANT_LOVE_PATTERN = /\b(?:love\s+(?:you|u)|luv\s+u)\b/i;
+const ASSISTANT_LOVE_PATTERN = /\b(?:love\s+(?:you+|u)|luv\s+u)\b/i;
+const ASSISTANT_LOVE_MORE_PATTERN = /\b(?:love\s+(?:you+|u)|luv\s+u)\s+more+\b/i;
 
 function getLastAssistantMessage(messages: ChatMessage[]): string | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -220,29 +229,110 @@ function stripTrailingDecoration(text: string): string {
   return text.slice(0, end).trim();
 }
 
+function isGoodmorningText(text: string): boolean {
+  return GOODMORNING_TEXT_PATTERN.test(text.trim());
+}
+
+function isExplicitLastChatText(text: string): boolean {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => stripTrailingDecoration(line))
+    .filter(Boolean);
+  if (lines.length === 0) {
+    return false;
+  }
+  const lastLine = lines[lines.length - 1];
+  if (lastLine.length <= 60 && EXPLICIT_LAST_CHAT_PATTERN.test(lastLine)) {
+    return true;
+  }
+  const commaIdx = lastLine.lastIndexOf(',');
+  if (commaIdx > 0) {
+    const prefix = stripTrailingDecoration(lastLine.slice(0, commaIdx));
+    const tail = stripTrailingDecoration(lastLine.slice(commaIdx + 1));
+    if (
+      tail.length <= 60 &&
+      EXPLICIT_LAST_CHAT_PATTERN.test(tail) &&
+      (CLOSING_GOODNIGHT_PATTERN.test(prefix) ||
+        CLOSING_GOODMORNING_PATTERN.test(prefix) ||
+        CLOSING_LOVE_PATTERN.test(prefix) ||
+        CLOSING_ACK_PATTERN.test(prefix))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isGreetingClosing(text: string, messages: ChatMessage[]): boolean {
+  const cleaned = stripTrailingDecoration(text);
+  if (!cleaned || cleaned.length > 60) {
+    return false;
+  }
+  const lastAssistant = getLastAssistantMessage(messages);
+  if (!lastAssistant) {
+    return false;
+  }
+  if (
+    QUESTION_PATTERN.test(lastAssistant) ||
+    ASSISTANT_IMPLICIT_QUESTION_PATTERN.test(lastAssistant.trim())
+  ) {
+    return false;
+  }
+  if (
+    CLOSING_LOVE_TOO_PATTERN.test(cleaned) &&
+    !ASSISTANT_LOVE_MORE_PATTERN.test(lastAssistant)
+  ) {
+    return false;
+  }
+  return (
+    (isGoodnightText(lastAssistant) && CLOSING_GOODNIGHT_PATTERN.test(cleaned)) ||
+    (isGoodmorningText(lastAssistant) && CLOSING_GOODMORNING_PATTERN.test(cleaned))
+  );
+}
+
 function isClosingPatternMatch(text: string): boolean {
+  if (isExplicitLastChatText(text)) {
+    return true;
+  }
   const cleaned = stripTrailingDecoration(text);
   if (!cleaned || cleaned.length > 60) {
     return false;
   }
   return (
-    EXPLICIT_LAST_CHAT_PATTERN.test(cleaned) ||
     CLOSING_GOODNIGHT_PATTERN.test(cleaned) ||
+    CLOSING_GOODMORNING_PATTERN.test(cleaned) ||
     CLOSING_LOVE_PATTERN.test(cleaned) ||
     CLOSING_ACK_PATTERN.test(cleaned)
   );
 }
 
 function isClosingLastChat(text: string, messages: ChatMessage[]): boolean {
+  if (isExplicitLastChatText(text)) {
+    return true;
+  }
   const cleaned = stripTrailingDecoration(text);
   if (!cleaned || cleaned.length > 60) {
     return false;
   }
-  if (EXPLICIT_LAST_CHAT_PATTERN.test(cleaned)) {
-    return true;
-  }
 
   const lastAssistant = getLastAssistantMessage(messages);
+  if (
+    lastAssistant &&
+    (QUESTION_PATTERN.test(lastAssistant) ||
+      ASSISTANT_IMPLICIT_QUESTION_PATTERN.test(lastAssistant.trim()))
+  ) {
+    return false;
+  }
+
+  const hasLoveToo = CLOSING_LOVE_TOO_PATTERN.test(cleaned);
+  const botSaidLoveMore = Boolean(
+    lastAssistant && ASSISTANT_LOVE_MORE_PATTERN.test(lastAssistant)
+  );
+  // Let "i love you too" reach the model so it replies "i love you more" unless it already did.
+  if (hasLoveToo && !botSaidLoveMore) {
+    return false;
+  }
+
   if (
     lastAssistant &&
     isGoodnightText(lastAssistant) &&
@@ -252,17 +342,17 @@ function isClosingLastChat(text: string, messages: ChatMessage[]): boolean {
   }
   if (
     lastAssistant &&
-    ASSISTANT_LOVE_PATTERN.test(lastAssistant) &&
-    CLOSING_LOVE_PATTERN.test(cleaned)
+    isGoodmorningText(lastAssistant) &&
+    CLOSING_GOODMORNING_PATTERN.test(cleaned)
   ) {
     return true;
   }
   if (
     lastAssistant &&
-    (QUESTION_PATTERN.test(lastAssistant) ||
-      ASSISTANT_IMPLICIT_QUESTION_PATTERN.test(lastAssistant.trim()))
+    ASSISTANT_LOVE_PATTERN.test(lastAssistant) &&
+    CLOSING_LOVE_PATTERN.test(cleaned)
   ) {
-    return false;
+    return true;
   }
   return CLOSING_ACK_PATTERN.test(cleaned);
 }
@@ -292,7 +382,7 @@ function canAllowReactionOnly(
   messages: ChatMessage[],
   silentHours: number
 ): boolean {
-  if (silentHours >= 2) return false;
+  if (silentHours >= 2 && !isGreetingClosing(text, messages)) return false;
   if (isUrgentOrSeriousText(text)) return false;
   if (QUESTION_PATTERN.test(text)) return false;
 
@@ -497,6 +587,47 @@ export function handleCreatorInbound<TMessageRef>(
   const incomingKeys = msg.storedKey ? [msg.storedKey] : undefined;
 
   if (
+    isExplicitLastChatText(msg.text) &&
+    !sleepDeliverySending &&
+    !hasPartialSleepReply()
+  ) {
+    const deferred =
+      dayContext.schedule === 'sleep' && hasPendingSleepReply()
+        ? consumePendingSleepReply()
+        : null;
+    if (deferred) {
+      const deferredKeys = (deferred.messageKeys ?? []).filter(
+        (key): key is StoredMessageRef => key !== null
+      );
+      const mergedKeys = [...deferredKeys, ...(incomingKeys ?? [])];
+      creatorBurst.push({
+        ref: msg.ref,
+        text: `${deferred.texts.join('\n')}\n${msg.text}`,
+        replyContext: msg.replyContext,
+        storedKeys: mergedKeys.length > 0 ? mergedKeys : undefined,
+        silentHours: deferred.silentHours,
+        lastCreatorMessageAt: deferred.lastCreatorMessageAt,
+        missedWhileSleeping: true,
+      });
+    } else {
+      creatorBurst.push({
+        ref: msg.ref,
+        text: msg.text,
+        replyContext: msg.replyContext,
+        storedKeys: incomingKeys,
+        silentHours,
+        lastCreatorMessageAt,
+      });
+    }
+    creatorLastMessageAt = now;
+    creatorLastTypingAt = 0;
+    creatorMessageVersion += 1;
+    creatorScheduleReadyAt = now;
+    if (!creatorFlushing) scheduleCreatorFlush();
+    return;
+  }
+
+  if (
     urgent &&
     hasPendingSleepReply() &&
     !sleepDeliverySending &&
@@ -530,12 +661,14 @@ export function handleCreatorInbound<TMessageRef>(
     const recentReply =
       lastCreatorBotReplyAt > 0 &&
       now - lastCreatorBotReplyAt <= RECENT_REPLY_CLOSING_WINDOW_MS;
-    if (recentReply && !hasPendingSleepReply() && isClosingPatternMatch(msg.text)) {
+    if (!hasPendingSleepReply() && isClosingPatternMatch(msg.text)) {
       const { prompt } = buildCreatorPromptForReply(
         msg.text,
         activeAdapter.conversationKey
       );
+      const allowSleepClosing = recentReply || isGreetingClosing(msg.text, prompt);
       if (
+        allowSleepClosing &&
         isClosingLastChat(msg.text, prompt) &&
         canAllowReactionOnly(msg.text, prompt, silentHours)
       ) {
@@ -687,9 +820,11 @@ async function flushCreatorBurst(): Promise<void> {
 
       let sessionOpened = false;
       try {
+        const isExplicitLastChat = isExplicitLastChatText(lastItem.text);
         if (
-          isClosingLastChat(combinedText, prompt) &&
-          canAllowReactionOnly(combinedText, prompt, batch[0].silentHours)
+          isExplicitLastChat ||
+          (isClosingLastChat(combinedText, prompt) &&
+            canAllowReactionOnly(combinedText, prompt, batch[0].silentHours))
         ) {
           const reactOnlyEmoji = pickReactionEmoji();
           if (reactOnlyEmoji) {
