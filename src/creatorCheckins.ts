@@ -20,6 +20,7 @@ import {
   getAfternoonBusyEndAt,
   getCurrentSchedule,
   getPartnerDayContext,
+  getSleepDeferAt,
   HOUR_MS,
   isWithinSleepHours,
   nextSleepEndAt,
@@ -40,12 +41,57 @@ const PROACTIVE_MESSAGE_MAX_CHARS = 400;
 const READ_FOLLOWUP_MIN_MS = 5 * 60_000;
 const READ_FOLLOWUP_MAX_MS = 10 * 60_000;
 const READ_FOLLOWUP_MAX_AGE_MS = 60 * 60_000;
+const MAX_MORNING_CHECKIN_LATE_MS = 4 * HOUR_MS;
+
+const GOODNIGHT_LAST_CHAT_TAIL_PATTERN =
+  /^(?:(?:ok+e*y*a*|okay+|okaey+|okie+|sip+|siap+|iya+|yap?|yup+|yep+|yes+|makasih+|makasi+|thanks+|thx|ya\s*udah|deh|ya+|nih|kok|dong|bae+|beb+|sayang+|sya+|sha+|masha|saa+|ini|dah|aku)[,\s]+)*last\s*chat+(?:s|nya+)?(?:[,\s]+(?:di\s+aku+|dulu+|aja+|ya+|bae+|beb+|sayang+|deh|nih))*$/i;
+const GOODNIGHT_LOVE_TAIL_PATTERN =
+  /^(?:(?:ok+e*y*a*|okay+|okaey+|okie+|sip+|siap+|iya+|yap?|yup+|yep+|yes+|makasih+|makasi+|thanks+|thx|ya\s*udah|deh|ya+|nih|kok|dong|bae+|beb+|sayang+|sya+|sha+|masha|saa+)[,\s]+)*(?:i\s+)?(?:love\s+(?:you+|u)|luv\s+u)(?:\s+(?:too+|more+|so\s+much))?(?:[,\s]+(?:bae+|beb+|sayang+|sya+|sha+|masha|saa+|ya+|deh|nih))*$/i;
+const GOODNIGHT_ACK_TOKEN =
+  '(?:ok+e*y*a*|okay+|okaey+|okie+|sip+|siap+|iya+|ya+p?|yup+|yep+|yes+|makasih+|makasi+|thanks+|thx|ya\\s*udah)';
+const GOODNIGHT_ACK_TAIL_PATTERN = new RegExp(
+  `^${GOODNIGHT_ACK_TOKEN}(?:[,\\s]+${GOODNIGHT_ACK_TOKEN})*(?:[,\\s]+(?:ya+|deh|nih|kok|dong|bae+|beb+|sayang+|sya+|sha+|masha|saa+))*$`,
+  'i'
+);
+const TRAILING_TAIL_EMOTICON_PATTERN =
+  /(?:<3|[:;]-?[)(pPdDoO3><|/\\*]+|[>^<;=~][wWoO_.-][><;=^~])$/;
+
+function stripTailDecoration(value: string): string {
+  let end = value.trimEnd().length;
+  while (end > 0) {
+    const sliceEnd = value.slice(Math.max(0, end - 16), end);
+    const trimmedLen = sliceEnd.trimEnd().length;
+    if (trimmedLen !== sliceEnd.length) {
+      end -= sliceEnd.length - trimmedLen;
+      continue;
+    }
+    const emo = TRAILING_TAIL_EMOTICON_PATTERN.exec(sliceEnd);
+    if (emo) {
+      end -= sliceEnd.length - emo.index;
+      continue;
+    }
+    const prevCodeUnit = value.charCodeAt(end - 1);
+    const hasHighPair =
+      end >= 2 &&
+      prevCodeUnit >= 0xdc00 &&
+      prevCodeUnit <= 0xdfff &&
+      value.charCodeAt(end - 2) >= 0xd800 &&
+      value.charCodeAt(end - 2) <= 0xdbff;
+    const step = hasHighPair ? 2 : 1;
+    if (/[^\p{L}\p{N}\s]/u.test(value.slice(end - step, end))) {
+      end -= step;
+      continue;
+    }
+    break;
+  }
+  return value.slice(0, end).trim();
+}
 
 const GOODNIGHT_PATTERNS = [
-  /\bgood\s*night\b/i,
-  /\bnighty\s*night\b/i,
-  /\bsweet\s+dreams\b/i,
-  /\bgn\b/i,
+  /\bgood\s*night+\b/i,
+  /\bnighty\s*night+\b/i,
+  /\bsweet\s+dreams+\b/i,
+  /\bgn+\b/i,
   /\bselamat\s+tidur\b/i,
   /\bmet\s+tidur\b/i,
   /\b(?:tidur|bobo)\s+dulu\b/i,
@@ -283,6 +329,9 @@ function refreshSchedule(): void {
   }
 
   if (state.quietUntilReply) {
+    if (state.quietReason === 'goodnight' && state.nextCheckinAt > 0) {
+      scheduleAt(state.nextCheckinAt);
+    }
     return;
   }
 
@@ -364,6 +413,16 @@ export function startCreatorCheckins(creatorTransport: CreatorTransport): void {
     ) {
       state.readFollowUpAt = undefined;
       state.lastBotMessageId = undefined;
+      saveState();
+    }
+
+    if (
+      state.quietUntilReply &&
+      state.quietReason === 'goodnight' &&
+      state.nextCheckinAt > 0 &&
+      now - state.nextCheckinAt > MAX_MORNING_CHECKIN_LATE_MS
+    ) {
+      state.nextCheckinAt = 0;
       saveState();
     }
 
@@ -489,10 +548,36 @@ export function noteCreatorReadReceipt(
   refreshSchedule();
 }
 
+/** True when a message is only a goodnight tail ("last chat", "i love you more", "oke bae", emoji-only) that should keep goodnight quiet active. */
+function isGoodnightClosingTail(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return false;
+  }
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((line) => stripTailDecoration(line))
+    .filter(Boolean);
+  if (lines.length === 0) {
+    // Pure emoji / emoticon reply (e.g. "🤍", ":>", "<3").
+    return !/[\p{L}\p{N}]/u.test(trimmed.replace(/<3|[:;]-?[)(pPdDoO3><|/\\*]+|[>^<;=~][wWoO_.-][><;=^~]/g, ''));
+  }
+  const lastLine = lines[lines.length - 1];
+  if (lastLine.length <= 60 && GOODNIGHT_LAST_CHAT_TAIL_PATTERN.test(lastLine)) {
+    return true;
+  }
+  return (
+    lines.length === 1 &&
+    lastLine.length <= 60 &&
+    (GOODNIGHT_LOVE_TAIL_PATTERN.test(lastLine) ||
+      GOODNIGHT_ACK_TAIL_PATTERN.test(lastLine))
+  );
+}
+
 /**
  * Records a creator DM message: replies cancel follow-ups and reschedule
- * the next check-in, while good-night or focus-mode messages pause proactive
- * check-ins until the creator messages again.
+ * the next check-in, while good-night pauses until creator chats or one
+ * morning check-in after wakeup, and focus-mode pauses until creator chats.
  */
 export function noteCreatorMessage(text: string): void {
   const now = Date.now();
@@ -505,13 +590,37 @@ export function noteCreatorMessage(text: string): void {
       ? 'focus'
       : undefined;
   if (pauseReason) {
+    const keepExistingMorning =
+      pauseReason === 'goodnight' &&
+      state.quietUntilReply &&
+      state.quietReason === 'goodnight' &&
+      state.nextCheckinAt > now;
     state.quietUntilReply = true;
     state.quietReason = pauseReason;
     state.awaitingReply = false;
     state.pendingCheckinAt = 0;
     state.followUpAt = 0;
-    state.nextCheckinAt = 0;
     state.busyReleaseAt = undefined;
+    if (pauseReason === 'goodnight') {
+      if (!keepExistingMorning) {
+        state.nextCheckinAt = isEnabledAndConfigured() ? getSleepDeferAt(now) : 0;
+      }
+    } else {
+      state.nextCheckinAt = 0;
+    }
+    saveState();
+    refreshSchedule();
+    return;
+  }
+
+  // Keep overnight goodnight quiet active across trailing "last chat" / "i love you more" / ack / emoji messages
+  // while a morning check-in is still pending (after a >4h-late drop, let normal replies resume).
+  if (
+    state.quietUntilReply &&
+    state.quietReason === 'goodnight' &&
+    state.nextCheckinAt > 0 &&
+    isGoodnightClosingTail(text)
+  ) {
     saveState();
     refreshSchedule();
     return;
@@ -614,7 +723,7 @@ function applyBusyRelease(now: number): boolean {
 async function sendProactive(
   kind: 'checkin' | 'followup',
   triggeredAt: number,
-  options: { readWithoutReply?: boolean } = {}
+  options: { readWithoutReply?: boolean; morningCheckin?: boolean } = {}
 ): Promise<void> {
   if (!transport || !config.creatorMemoryKey || !isEnabledAndConfigured()) {
     return;
@@ -625,6 +734,7 @@ async function sendProactive(
   }
 
   const isReadFollowUp = options.readWithoutReply === true;
+  const isMorningCheckin = options.morningCheckin === true;
   const activeTransport = transport;
   const deferToWake = (): void => {
     if (isReadFollowUp) {
@@ -645,7 +755,7 @@ async function sendProactive(
     !transport ||
     !isEnabledAndConfigured() ||
     !isTransportConnected() ||
-    state.quietUntilReply ||
+    (state.quietUntilReply && !(isMorningCheckin && state.quietReason === 'goodnight')) ||
     state.lastCreatorMessageAt >= triggeredAt ||
     isWithinQuietHours() ||
     (kind === 'checkin' && state.awaitingReply) ||
@@ -669,12 +779,15 @@ async function sendProactive(
       moodNote: buildMoodPrompt(mood),
       scheduleNote: buildSchedulePrompt(getPartnerDayContext()),
       readWithoutReply: isReadFollowUp,
+      morningCheckin: isMorningCheckin,
     });
 
     if (shouldCancel()) {
       if (isWithinQuietHours()) {
         deferToWake();
       } else if (!isTransportConnected()) {
+        offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
+      } else if (isMorningCheckin && state.lastCreatorMessageAt >= triggeredAt) {
         offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
       }
       return;
@@ -690,7 +803,15 @@ async function sendProactive(
       .trim();
     if (!rawText) {
       logger.error('Creator check-in message was empty');
-      resetAfterFailedCycle();
+      if (
+        isMorningCheckin &&
+        state.nextCheckinAt > 0 &&
+        Date.now() - state.nextCheckinAt <= MAX_MORNING_CHECKIN_LATE_MS
+      ) {
+        offlineRetryUntil = Date.now() + 5 * 60_000;
+      } else {
+        resetAfterFailedCycle();
+      }
       return;
     }
     const text = Math.random() < 0.65 ? stretchEndingLetter(rawText) : rawText;
@@ -705,6 +826,8 @@ async function sendProactive(
             deferToWake();
           } else if (!isTransportConnected()) {
             offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
+          } else if (isMorningCheckin && state.lastCreatorMessageAt >= triggeredAt) {
+            offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
           }
           return;
         }
@@ -713,6 +836,8 @@ async function sendProactive(
         if (isWithinQuietHours()) {
           deferToWake();
         } else if (!isTransportConnected()) {
+          offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
+        } else if (isMorningCheckin && state.lastCreatorMessageAt >= triggeredAt) {
           offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
         }
         return;
@@ -731,7 +856,10 @@ async function sendProactive(
     offlineRetryUntil = 0;
     // Save assistant message, but never overwrite a reply/goodnight/focus that arrived mid-send.
     saveCreatorAssistantMessage(text);
-    if (state.lastCreatorMessageAt >= triggeredAt || state.quietUntilReply) {
+    if (
+      state.lastCreatorMessageAt >= triggeredAt ||
+      (state.quietUntilReply && !(isMorningCheckin && state.quietReason === 'goodnight'))
+    ) {
       return;
     }
     state.awaitingReply = true;
@@ -768,6 +896,14 @@ async function sendProactive(
       offlineRetryUntil = Date.now() + OFFLINE_RETRY_DELAY_MS;
       return;
     }
+    if (
+      isMorningCheckin &&
+      state.nextCheckinAt > 0 &&
+      Date.now() - state.nextCheckinAt <= MAX_MORNING_CHECKIN_LATE_MS
+    ) {
+      offlineRetryUntil = Date.now() + 5 * 60_000;
+      return;
+    }
     resetAfterFailedCycle();
   }
 }
@@ -776,11 +912,54 @@ async function processDue(): Promise<void> {
   if (processing) {
     return;
   }
-  if (!transport || !isEnabledAndConfigured() || state.quietUntilReply) {
+  if (!transport || !isEnabledAndConfigured()) {
     return;
   }
 
   const now = Date.now();
+  if (state.quietUntilReply) {
+    if (state.quietReason !== 'goodnight' || state.nextCheckinAt <= 0) {
+      return;
+    }
+    if (now - state.nextCheckinAt > MAX_MORNING_CHECKIN_LATE_MS) {
+      state.nextCheckinAt = 0;
+      saveState();
+      return;
+    }
+    if (state.nextCheckinAt > now) {
+      refreshSchedule();
+      return;
+    }
+    if (now < offlineRetryUntil) {
+      refreshSchedule();
+      return;
+    }
+    if (!isTransportConnected()) {
+      offlineRetryUntil = now + OFFLINE_RETRY_DELAY_MS;
+      refreshSchedule();
+      return;
+    }
+    if (hasPendingSleepReply() || isCreatorDmBusy()) {
+      offlineRetryUntil = now + 30_000;
+      refreshSchedule();
+      return;
+    }
+    if (isWithinQuietHours(now)) {
+      state.nextCheckinAt = nextSleepEndAt(now);
+      saveState();
+      refreshSchedule();
+      return;
+    }
+    offlineRetryUntil = 0;
+    processing = true;
+    try {
+      await sendProactive('checkin', now, { morningCheckin: true });
+    } finally {
+      processing = false;
+      refreshSchedule();
+    }
+    return;
+  }
   if (now < offlineRetryUntil) {
     refreshSchedule();
     return;
