@@ -310,6 +310,22 @@ async function safeReadKeys(keys: WAMessageKey[]): Promise<void> {
   }
 }
 
+async function safeDeliverReceipt(key: WAMessageKey, sock: WASocket): Promise<void> {
+  if (!connected || sock !== activeSock || shuttingDown || presence.isOnline()) {
+    return;
+  }
+  if (!key.remoteJid || !key.id) {
+    return;
+  }
+  try {
+    // Untyped delivery receipt upgrades sender's single tick to double grey tick
+    // without switching presence online or sending a blue read receipt.
+    await sock.sendReceipt(key.remoteJid, key.participant ?? undefined, [key.id], undefined);
+  } catch {
+    // Ignore transient delivery receipt errors.
+  }
+}
+
 async function subscribeCreatorPresence(jid: string): Promise<void> {
   if (!activeSock || !connected || !jid) return;
   try {
@@ -481,6 +497,7 @@ async function handleInboundMessage(msg: WAMessage, sock: WASocket): Promise<voi
 
   const cmd = matchWaSecretCommand(parsed.text);
   if (cmd) {
+    await safeDeliverReceipt(msg.key, sock);
     await safeReadKeys([msg.key]);
     const replyJid = msg.key.remoteJid ?? resolver.getPreferredSendJid();
     await executeWaSecretCommand(cmd, {
@@ -496,6 +513,8 @@ async function handleInboundMessage(msg: WAMessage, sock: WASocket): Promise<voi
   lastInboundCreatorAt = Date.now();
   const cleanText = safeWaPromptText(parsed.text, 4_000);
   if (!cleanText) return;
+  await safeDeliverReceipt(msg.key, sock);
+  if (sock !== activeSock || shuttingDown) return;
   const cleanReplyContext = parsed.replyContext
     ? safeWaPromptText(parsed.replyContext, 800) || undefined
     : undefined;
