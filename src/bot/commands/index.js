@@ -1,9 +1,3 @@
-import type {
-  ChatInputCommandInteraction,
-  SlashCommandBuilder,
-  SlashCommandOptionsOnlyBuilder,
-} from 'discord.js';
-
 // Info commands
 import { aboutCommand } from './info/about.js';
 import { changelogCommand } from './info/changelog.js';
@@ -34,17 +28,20 @@ import { askCommand } from './testing/ask.js';
  *     (commands with options use SlashCommandOptionsOnlyBuilder,
  *      commands without options use SlashCommandBuilder)
  *   - execute: the function that runs when someone uses it
+ *
+ * @typedef {{
+ *   data: import('discord.js').SlashCommandBuilder | import('discord.js').SlashCommandOptionsOnlyBuilder;
+ *   execute: (interaction: import('discord.js').ChatInputCommandInteraction) => Promise<void>;
+ * }} Command
  */
-export interface Command {
-  data: SlashCommandBuilder | SlashCommandOptionsOnlyBuilder;
-  execute: (interaction: ChatInputCommandInteraction) => Promise<void>;
-}
 
 /**
  * Add new commands here. Nothing else needs to change:
  * registering and handling are both driven by this list.
+ *
+ * @type {Command[]}
  */
-export const commands: Command[] = [
+export const commands = [
   // Info
   pingCommand,
   versionCommand,
@@ -70,7 +67,11 @@ export const commands: Command[] = [
   askCommand,
 ];
 
-/** Quick lookup: command name -> command. Used when a command is used. */
-export const commandMap = new Map<string, Command>(
+/**
+ * Quick lookup: command name -> command. Used when a command is used.
+ *
+ * @type {Map<string, Command>}
+ */
+export const commandMap = new Map(
   commands.map((command) => [command.data.name, command])
 );
