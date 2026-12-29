@@ -1,14 +1,5 @@
-import {
-  ChannelType,
-  type Client,
-  type Message,
-  type MessageCreateOptions,
-  type Message as DiscordMessage,
-  type TextBasedChannel,
-  type Typing,
-} from 'discord.js';
+import { ChannelType } from 'discord.js';
 import { config } from '../../config.js';
-import type { CreatorDmAdapter } from '../../creator/types.js';
 import {
   handleCreatorInbound,
   handleCreatorTypingStarted,
@@ -26,7 +17,6 @@ import {
   AiError,
   generateReply,
   isAiConfigured,
-  type ChatMessage,
 } from '../../ai/provider.js';
 import {
   getReplyDelayMs,
@@ -37,14 +27,14 @@ import {
 import { recordAiFailure, recordAiReply } from '../../stats.js';
 import { logger } from '../../utils/logger.js';
 
-interface SendableChannel {
-  sendTyping(): Promise<void>;
-  send(options: MessageCreateOptions): Promise<DiscordMessage>;
-  messages: { fetch(id: string): Promise<DiscordMessage> };
-}
-
-/** Removes message links, mentions, and channel markup before sending text to a provider. */
-function safePromptText(value: string, botId: string): string {
+/**
+ * Removes message links, mentions, and channel markup before sending text to a provider.
+ *
+ * @param {string} value
+ * @param {string} botId
+ * @returns {string}
+ */
+function safePromptText(value, botId) {
   return value
     .replace(new RegExp(`<@!?${botId}>`, 'g'), '')
     .replace(/https?:\/\/\S+/gi, '[link removed]')
@@ -53,7 +43,12 @@ function safePromptText(value: string, botId: string): string {
     .trim();
 }
 
-function clampDiscordChars(text: string, limit = 2000): string {
+/**
+ * @param {string} text
+ * @param {number} [limit]
+ * @returns {string}
+ */
+function clampDiscordChars(text, limit = 2000) {
   if (text.length <= limit) return text;
   let end = limit;
   const code = text.charCodeAt(end - 1);
@@ -63,7 +58,11 @@ function clampDiscordChars(text: string, limit = 2000): string {
   return text.slice(0, end);
 }
 
-function canSend(channel: TextBasedChannel): boolean {
+/**
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @returns {boolean}
+ */
+function canSend(channel) {
   if (!('send' in channel) || typeof channel.send !== 'function') return false;
   if (!('permissionsFor' in channel) || typeof channel.permissionsFor !== 'function') {
     return true;
@@ -74,11 +73,13 @@ function canSend(channel: TextBasedChannel): boolean {
   return Boolean(permissions.has(sendPerm));
 }
 
-async function fetchReplyContext(
-  message: Message,
-  channel: SendableChannel,
-  botId: string
-): Promise<string | undefined> {
+/**
+ * @param {import('discord.js').Message} message
+ * @param {{ messages: { fetch(id: string): Promise<import('discord.js').Message> } }} channel
+ * @param {string} botId
+ * @returns {Promise<string | undefined>}
+ */
+async function fetchReplyContext(message, channel, botId) {
   if (!message.reference?.messageId) return undefined;
   try {
     const referenced = await channel.messages.fetch(message.reference.messageId);
@@ -89,10 +90,13 @@ async function fetchReplyContext(
   }
 }
 
-/** Builds the Discord adapter consumed by `src/creator/dmEngine.ts`. */
-export function createDiscordCreatorDmAdapter(
-  client: Client
-): CreatorDmAdapter<Message> {
+/**
+ * Builds the Discord adapter consumed by `src/creator/dmEngine.ts`.
+ *
+ * @param {import('discord.js').Client} client
+ * @returns {import('../../creator/types.js').CreatorDmAdapter<import('discord.js').Message>}
+ */
+export function createDiscordCreatorDmAdapter(client) {
   const fetchDmChannel = async () => {
     const creator = await client.users.fetch(config.creatorUserId);
     return creator.createDM();
@@ -102,7 +106,7 @@ export function createDiscordCreatorDmAdapter(
     conversationKey: `dm:${config.creatorUserId}`,
     rateLimitKey: config.creatorUserId,
     isConnected: () => client.isReady(),
-    async sendText(text: string): Promise<void> {
+    async sendText(text) {
       if (!config.creatorUserId) {
         throw new Error('BOT_CREATOR_ID is not configured');
       }
@@ -112,32 +116,38 @@ export function createDiscordCreatorDmAdapter(
         allowedMentions: { parse: [], repliedUser: false },
       });
     },
-    async sendTyping(): Promise<void> {
+    async sendTyping() {
       const channel = await fetchDmChannel();
       await channel.sendTyping();
     },
-    async react(message: Message, emoji: string): Promise<void> {
+    async react(message, emoji) {
       await message.react(emoji);
     },
-    async resolveReplyContext(message: Message): Promise<string | undefined> {
+    async resolveReplyContext(message) {
       const botId = client.user?.id;
       if (!botId) return undefined;
-      return fetchReplyContext(
-        message,
-        message.channel as unknown as SendableChannel,
-        botId
-      );
+      return fetchReplyContext(message, message.channel, botId);
     },
   };
 }
 
-/** Registers the Discord creator DM adapter and resumes deferred sleep replies. */
-export function initCreatorSleepDelivery(client: Client): void {
+/**
+ * Registers the Discord creator DM adapter and resumes deferred sleep replies.
+ *
+ * @param {import('discord.js').Client} client
+ * @returns {void}
+ */
+export function initCreatorSleepDelivery(client) {
   initSharedSleepDelivery(createDiscordCreatorDmAdapter(client));
 }
 
-/** Extends the quiet window while the creator is still typing in their DM. */
-export function handleCreatorDmTyping(typing: Typing): void {
+/**
+ * Extends the quiet window while the creator is still typing in their DM.
+ *
+ * @param {import('discord.js').Typing} typing
+ * @returns {void}
+ */
+export function handleCreatorDmTyping(typing) {
   if (!isAiConfigured()) return;
   if (typing.user.bot || typing.user.id !== config.creatorUserId) return;
   if (typing.channel.type !== ChannelType.DM) return;
@@ -145,11 +155,14 @@ export function handleCreatorDmTyping(typing: Typing): void {
   handleCreatorTypingStarted();
 }
 
-/** Handles only the message triggers listed in the AI chat plan. */
-export async function handleMessageCreate(
-  message: Message,
-  client: Client
-): Promise<void> {
+/**
+ * Handles only the message triggers listed in the AI chat plan.
+ *
+ * @param {import('discord.js').Message} message
+ * @param {import('discord.js').Client} client
+ * @returns {Promise<void>}
+ */
+export async function handleMessageCreate(message, client) {
   if (!isAiConfigured()) return;
   if (
     message.author.bot ||
@@ -178,7 +191,7 @@ export async function handleMessageCreate(
   if (isGroupDm && !mentioned) return;
   if (!message.inGuild() && !isGroupDm && !isOneToOneDm) return;
   if (!message.channel.isTextBased() || !canSend(message.channel)) return;
-  const channel = message.channel as unknown as SendableChannel;
+  const channel = message.channel;
 
   const currentText = safePromptText(message.content, client.user.id);
   if (!currentText) return;
@@ -199,7 +212,8 @@ export async function handleMessageCreate(
 
   try {
     const replyContext = await fetchReplyContext(message, channel, client.user.id);
-    const prompt: ChatMessage[] = [...getConversationHistory(conversationKey)];
+    /** @type {import('../../ai/provider.js').ChatMessage[]} */
+    const prompt = [...getConversationHistory(conversationKey)];
     prompt.push({
       role: 'user',
       content: replyContext
@@ -223,7 +237,7 @@ export async function handleMessageCreate(
       );
       const options = {
         content: chunks[index],
-        allowedMentions: { parse: [] as never[], repliedUser: false },
+        allowedMentions: { parse: [], repliedUser: false },
       };
       if (index === 0) await message.reply(options);
       else await channel.send(options);
