@@ -37,6 +37,8 @@ export interface CreatorDmAdapter<TMessageRef> {
   sendTyping(): Promise<void>;
   sendTypingPaused?(): Promise<void>;
   isConnected?(): boolean;
+  /** True only when the platform can actually send read receipts (blue ticks) for `[seen]` acks. */
+  supportsReadReceipts?(): boolean;
   /** True only while actively opening/reading/typing/sending (not during offline linger). */
   isSessionActive?(): boolean;
   react(ref: TMessageRef, emoji: string): Promise<void>;
