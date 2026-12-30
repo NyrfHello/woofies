@@ -1,5 +1,5 @@
-export const WA_SANTAI_ACTIVE_PRE_OPEN_MS = [2_000, 7_000] as const;
-export const WA_SANTAI_COLD_PRE_OPEN_MS = [8_000, 24_000] as const;
+export const WA_SANTAI_ACTIVE_PRE_OPEN_MS = [15_000, 45_000] as const;
+export const WA_SANTAI_COLD_PRE_OPEN_MS = [60_000, 180_000] as const;
 export const WA_URGENT_PRE_OPEN_MS = [1_000, 2_500] as const;
 export const WA_ACTIVE_AFTER_READ_MS = [7_000, 12_000] as const;
 export const WA_COLD_AFTER_READ_MS = [10_000, 30_000] as const;
