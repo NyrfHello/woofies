@@ -1,4 +1,3 @@
-const MAX_BUBBLES = 4;
 const MIN_BUBBLE_CHARS = 16;
 const CREATOR_MIN_BUBBLE_CHARS = 8;
 const COMMA_SPLIT_MIN_TOTAL = 42;
@@ -237,6 +236,53 @@ export function shortenReduplication(value: string): string {
     .join('');
 }
 
+const LEADING_WAH_PATTERN = /^wah+[,!.\s]+(?=\S)/i;
+const NYA_H_DOUBLE_PATTERN =
+  /(?<![\p{L}\p{N}])([a-z]{3,}nya)h{2,}(?![\p{L}\p{N}])/giu;
+const NYA_H_REAL_WORDS = /^(?:ng|meng|dik|mer|di)?(?:kunyah|unyah|renyah|enyah)h*$/i;
+const EMANGNYAH_PATTERN =
+  /(?<![\p{L}\p{N}])(emangnya)h+(?![\p{L}\p{N}])/giu;
+const STATEMENT_REMINDER_PATTERN =
+  /\b(?:jangan\s+(?:lupa|ngebut|diporsir)|(?:ati2|hati2|hati-hati)\s+di\s*jalan|langsung\s+(?:istirahat|rest\s+well|mandi|makan|tidur|bobo)|selamat\s+(?:makan|tidur|jalan2?))\b/i;
+const QUESTION_INDICATOR_PATTERN =
+  /\b(?:apa|apakah|adakah|benarkah|bisakah|maukah|sudahkah|udahkah|bukankah|tidakkah|haruskah|bolehkah|tahukah|kenapa|knp|mengapa|gimana|gmn|bagaimana|kapan|siapa|dimana|di\s+mana|kemana|ke\s+mana|berapa|belom|belum|kan|kok|masa|serius|beneran|atau|ga|gak|nggak|engga|enggak|bisa|mau|emang|udah|sudah)\b/i;
+
+/** Removes robotic leading "wah", fixes "emangnyah(h)" / "*nyahh" typos, and strips bogus trailing "?" on pure reminder/advice lines outside code/URLs. */
+function normalizeCreatorQuirks(text: string): string {
+  const parts = text.split(PROTECTED_CASUAL_PUNCT_PATTERN);
+  const cleanedParts = parts.map((segment, index) => {
+    if (index % 2 === 1) {
+      return segment;
+    }
+    return segment
+      .replace(EMANGNYAH_PATTERN, '$1')
+      .replace(NYA_H_DOUBLE_PATTERN, (match, base: string) =>
+        NYA_H_REAL_WORDS.test(match) ? match : base
+      );
+  });
+
+  const plainText = cleanedParts
+    .filter((_, index) => index % 2 === 0)
+    .join(' ');
+  const lastPlainIndex =
+    cleanedParts.length % 2 === 1
+      ? cleanedParts.length - 1
+      : cleanedParts.length - 2;
+
+  if (
+    lastPlainIndex >= 0 &&
+    /\?+\s*$/.test(cleanedParts[lastPlainIndex]) &&
+    STATEMENT_REMINDER_PATTERN.test(plainText) &&
+    !QUESTION_INDICATOR_PATTERN.test(plainText)
+  ) {
+    cleanedParts[lastPlainIndex] = cleanedParts[lastPlainIndex]
+      .replace(/\?+\s*$/, '')
+      .trimEnd();
+  }
+
+  return cleanedParts.join('').trim();
+}
+
 /** Doubles single casual question marks (e.g. "ngapain?" -> "ngapain??") outside code, URLs, shortcodes, markup, and emoticons. */
 function doubleQuestionMarks(text: string): string {
   if (!text.includes('?')) {
@@ -271,7 +317,7 @@ function splitSentencesPreservingCode(line: string): string[] {
     .filter(Boolean);
 }
 
-/** Cleans provider output and makes up to four natural Discord message bubbles. */
+/** Cleans provider output and splits it into natural message bubbles without a bubble-count cap. */
 export function splitReply(
   value: string,
   maxChars: number,
@@ -294,8 +340,12 @@ export function splitReply(
 
   const creatorStyle = Boolean(options.creatorStyle);
   const minBubbleChars = creatorStyle ? CREATOR_MIN_BUBBLE_CHARS : MIN_BUBBLE_CHARS;
+  const normalizedText = creatorStyle
+    ? text.replace(LEADING_WAH_PATTERN, '').trim()
+    : text;
+  if (!normalizedText) return [];
 
-  const rawParts = text
+  const rawParts = normalizedText
     .split(/\n+/)
     .flatMap((line) => (creatorStyle ? splitAfterEmoticons(line.trim()) : [line.trim()]))
     .flatMap((line) => splitSentencesPreservingCode(line))
@@ -306,7 +356,11 @@ export function splitReply(
     )
     .map((part) =>
       creatorStyle
-        ? doubleQuestionMarks(shortenReduplication(stripCasualPunctuation(part)))
+        ? doubleQuestionMarks(
+            normalizeCreatorQuirks(
+              shortenReduplication(stripCasualPunctuation(part))
+            )
+          )
         : part
     )
     .filter(Boolean);
@@ -341,12 +395,7 @@ export function splitReply(
     }
   }
 
-  const capped =
-    bubbles.length <= MAX_BUBBLES
-      ? bubbles
-      : [...bubbles.slice(0, MAX_BUBBLES - 1), bubbles.slice(MAX_BUBBLES - 1).join(' ')];
-
-  return capped.flatMap((bubble) => chunkLongText(bubble, MAX_SINGLE_BUBBLE_CHARS));
+  return bubbles.flatMap((bubble) => chunkLongText(bubble, MAX_SINGLE_BUBBLE_CHARS));
 }
 
 export const ALLOWED_REACTION_EMOJIS = [
