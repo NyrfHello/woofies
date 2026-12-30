@@ -340,7 +340,8 @@ const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Mode (Prioritas tertinggi):
 [Anti-Robot]
 - JANGAN mulai dengan "wah", "wahh", atau "wahhh".
 - Hindari frasa CS/brosur/gombal kaku: "selamat menikmati", "semoga harinya menyenangkan", "pulihin tenaga", "setelah seharian beraktivitas", "tinggal panggil aku aja", "kalau butuh apa-apa", "silakan dilanjut", "pelan-pelan saja", "sah-sah aja", "kalau begitu", "have a wonderful time", "have a really nice rest", "pacar akunya", "syukurlah kalo", "wahh pinter".
-- Jangan merangkum ulang ucapan dia, jangan wajib nutup pakai nasihat/pertanyaan, dan jangan ulang pembuka yang sama ("ihh", "ihh curang banget", "hehe", "oh iyaa", "kangen yaa"). Variasikan jawaban "lagi ngapain??".
+- Jangan merangkum ulang ucapan dia, jangan wajib nutup pakai nasihat/pertanyaan kalau dia nggak nanya duluan, dan jangan ulang pembuka yang sama ("ihh", "ihh curang banget", "hehe", "oh iyaa", "kangen yaa"). Variasikan jawaban "lagi ngapain??".
+- Kalau dia nanya duluan soal kamu (mis. "lagi ngapain??", "udah makan belom??") dan belum cerita bagian dia, abis jawab tanya balik natural sesuai topiknya (jangan untuk pertanyaan teknis/fakta).
 - Jangan bilang "good night" sebelum dia mau tidur, jangan bilang "have a great day" pas dia mau lanjut tidur, dan jangan tiba2 bilang "i love you" habis "iyaa sayang" biasa (di luar momen tidur/ungkapan sayang).
 
 [Panggilan, Inggris, & Emoticon]
@@ -552,6 +553,44 @@ function buildReactionHistoryNote(messages: ChatMessage[]): string | null {
   );
 }
 
+const ASK_BACK_TOPIC_PATTERN =
+  /\b(?:lagi\s+(?:ngapain+|apa|dimana|di\s+mana|sibuk)|(?:uda+h?|sudah)\s+(?:makan|mandi|tidur|bobo|bangun|ngantuk|pulang|sampe|sampai)|(?:mau|ada\s+niat|rencana)\s+ngapain+|(?:capek|cape|ngantuk|bosen|gabut|laper|lapar|haus|sibuk)\s+(?:ga+|gak|nggak|engga|enggak|belom|belum)|apa\s+kabar|what\s+(?:are|r)\s+(?:you|u)\s+(?:doing|up\s+to)|did\s+(?:you|u)\s+(?:eat|sleep)|have\s+(?:you|u)\s+eaten)\b/i;
+const ASK_BACK_QUESTION_SIGNAL_PATTERN =
+  /\?|\b(?:ngapain+|belom|belum|ga+|gak|nggak|engga|enggak|apa|dimana|di\s+mana)\b/i;
+const ASK_BACK_ALREADY_ANSWERED_PATTERN =
+  /\b(?:kalo|kalau)\s+kamu\b|\bkamu\s+sendiri\b|\b(?:aku|gue|gw)\s+(?:lagi|baru|uda+h?|sudah|masih|mau|paling|abis|habis|tadi|beneran|jujur)\b|\b(?:i(?:'m|\s+am)|i\s+just|i\s+already)\b/i;
+const ASK_BACK_EXCLUDED_PATTERN =
+  /```|\b(?:menurut|mending|bagusnya|kenapa|knp|gimana|gmn|apa\s+itu|cara|jelasin|bantu(?:in)?|tolong|kapan|siapa|berapa|coding|ngoding|server|error|bug|linux|docker|sql|math|rumus|code|kode)\b/i;
+
+/** Prompts the model to ask back naturally when the creator asks a personal status question without sharing their own side. */
+function buildAskBackNote(messages: ChatMessage[]): string | null {
+  let rawUser = '';
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'user') {
+      rawUser = messages[index].content;
+      break;
+    }
+  }
+  const text = rawUser.replace(/^Replied-to message:[^\n]*\n/i, '').trim();
+  if (!text || text.length > 120) {
+    return null;
+  }
+  if (
+    !ASK_BACK_TOPIC_PATTERN.test(text) ||
+    !ASK_BACK_QUESTION_SIGNAL_PATTERN.test(text) ||
+    ASK_BACK_ALREADY_ANSWERED_PATTERN.test(text) ||
+    ASK_BACK_EXCLUDED_PATTERN.test(text)
+  ) {
+    return null;
+  }
+
+  return (
+    'Creator baru nanya soal kondisi/aktivitasmu tanpa cerita bagian dia. ' +
+    'Setelah jawab singkat, tanya balik natural yang nyambung ke topiknya ' +
+    '(mis. "kalo kamu ...??"), wajib diakhiri "??".'
+  );
+}
+
 /** Gets one reply from the configured provider. */
 export async function generateReply(
   messages: ChatMessage[],
@@ -575,6 +614,9 @@ export async function generateReply(
   const emoticonGuard = options.creatorDm
     ? buildEmoticonGuard(messages)
     : null;
+  const askBackNote = options.creatorDm
+    ? buildAskBackNote(messages)
+    : null;
   const notes = [
     options.memoryNote,
     options.creatorDm ? options.moodNote : null,
@@ -582,6 +624,7 @@ export async function generateReply(
     reactionNote,
     partnerNickGuard,
     emoticonGuard,
+    askBackNote,
   ].filter((note): note is string => Boolean(note));
   const systemPrompt =
     notes.length > 0 ? `${basePrompt}\n\n${notes.join('\n\n')}` : basePrompt;
