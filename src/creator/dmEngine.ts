@@ -74,8 +74,10 @@ const ACTIVE_CHAT_WINDOW_MS = 5 * 60_000;
 const RECENT_REPLY_CLOSING_WINDOW_MS = 10 * 60_000;
 const SLEEP_BUSY_RETRY_MS = 15_000;
 const CREATOR_STRETCH_CHANCE = 0.65;
+const PLAIN_ACK_READ_ONLY_CHANCE = 0.45;
+const MAX_PLAIN_ACK_STREAK = 2;
 const TEXT_ONLY_RETRY_NOTE =
-  'Balas dengan teks biasa saja kali ini. JANGAN gunakan tag [REACT:...], [reacted:...], atau emoji reaksi tunggal.';
+  'Balas dengan teks biasa saja kali ini. JANGAN gunakan tag [REACT:...], [reacted:...], [seen], atau emoji reaksi tunggal.';
 const MISSED_SLEEP_NOTE =
   'Catatan: semalam/tadi kamu sempat ketiduran jadi chat creator baru kebaca dan kebalas sekarang. Selipin permintaan maaf kecil yang manis kalau pas.';
 
@@ -357,6 +359,46 @@ function isClosingLastChat(text: string, messages: ChatMessage[]): boolean {
   return CLOSING_ACK_PATTERN.test(cleaned);
 }
 
+const PLAIN_ACK_TOKEN =
+  '(?:ok+e*y*a*|okay+|okaey+|okie+|sip+|siap+|iya+|ya+p?|yup+|yep+|yes+|yoi+|noted|baik(?:lah)?|ya\\s*udah)';
+const PLAIN_ACK_PATTERN = new RegExp(
+  `^${PLAIN_ACK_TOKEN}(?:\\s+${PLAIN_ACK_TOKEN})*(?:\\s+${CLOSING_FILLER_TOKEN})*$`,
+  'i'
+);
+
+function isPlainClosingAck(text: string): boolean {
+  if (isExplicitLastChatText(text)) {
+    return false;
+  }
+  const cleaned = stripTrailingDecoration(text);
+  if (!cleaned || cleaned.length > 60) {
+    return false;
+  }
+  // Exclude gratitude ("makasih", "thanks"), laughter ("heh"), and ambiguous "udah" so they still receive 🤍.
+  return (
+    PLAIN_ACK_PATTERN.test(cleaned) &&
+    !CLOSING_GOODNIGHT_PATTERN.test(cleaned) &&
+    !CLOSING_GOODMORNING_PATTERN.test(cleaned) &&
+    !CLOSING_LOVE_PATTERN.test(cleaned)
+  );
+}
+
+function choosePlainAckAction(): 'react' | 'seen' {
+  if (lastPlainAckAction && plainAckStreak >= MAX_PLAIN_ACK_STREAK) {
+    return lastPlainAckAction === 'react' ? 'seen' : 'react';
+  }
+  return Math.random() < PLAIN_ACK_READ_ONLY_CHANCE ? 'seen' : 'react';
+}
+
+function recordPlainAckAction(action: 'react' | 'seen'): void {
+  if (lastPlainAckAction === action) {
+    plainAckStreak += 1;
+  } else {
+    lastPlainAckAction = action;
+    plainAckStreak = 1;
+  }
+}
+
 function stretchCreatorBubbles(chunks: string[]): void {
   if (Math.random() >= CREATOR_STRETCH_CHANCE) {
     return;
@@ -387,7 +429,7 @@ function canAllowReactionOnly(
   if (QUESTION_PATTERN.test(text)) return false;
 
   const lastAssistant = getLastAssistantMessage(messages);
-  if (/^\[react(?:ed)?:/i.test(lastAssistant?.trim() ?? '')) {
+  if (/^\[(?:react(?:ed)?:|seen\])/i.test(lastAssistant?.trim() ?? '')) {
     return false;
   }
 
@@ -452,6 +494,8 @@ let creatorLastTypingAt = 0;
 let creatorScheduleReadyAt = 0;
 let creatorMessageVersion = 0;
 let lastCreatorBotReplyAt = 0;
+let lastPlainAckAction: 'react' | 'seen' | null = null;
+let plainAckStreak = 0;
 let sleepDeliverySending = false;
 let stopped = false;
 
@@ -758,6 +802,8 @@ export function stopCreatorDmEngine(): void {
   creatorMessageVersion += 1;
   creatorBurst = [];
   creatorScheduleReadyAt = 0;
+  lastPlainAckAction = null;
+  plainAckStreak = 0;
   if (creatorFlushTimer) {
     clearTimeout(creatorFlushTimer);
     creatorFlushTimer = null;
@@ -826,27 +872,56 @@ async function flushCreatorBurst(): Promise<void> {
           (isClosingLastChat(combinedText, prompt) &&
             canAllowReactionOnly(combinedText, prompt, batch[0].silentHours))
         ) {
-          const reactOnlyEmoji = pickReactionEmoji();
-          if (reactOnlyEmoji) {
+          const isPlainAck = !isExplicitLastChat && isPlainClosingAck(combinedText);
+          const canSendSeen = adapter.supportsReadReceipts?.() === true;
+          const ackAction =
+            isPlainAck && canSendSeen ? choosePlainAckAction() : 'react';
+          const reactOnlyEmoji = ackAction === 'react' ? pickReactionEmoji() : null;
+          if (ackAction === 'seen' || reactOnlyEmoji) {
             if (
               !(await waitForCreatorQuietDelay(getReactionDelayMs(), version))
             ) {
               if (!stopped) creatorBurst.unshift(...batch);
               continue;
             }
+            if (adapter.isConnected?.() === false) {
+              if (!stopped) {
+                creatorBurst.unshift(...batch);
+                creatorScheduleReadyAt = Math.max(
+                  creatorScheduleReadyAt,
+                  Date.now() + 5_000
+                );
+              }
+              break;
+            }
             const unread = collectUnread(batch);
             if (adapter.onBatchOpened) {
               sessionOpened = true;
               await adapter.onBatchOpened(unread.refs, unread.keys);
+              if (stopped) break;
               markItemsRead(unread.unreadItems);
             }
             getCurrentMood({
               lastUserMessage: combinedText,
               silentHours: batch[0].silentHours,
             });
+            if (ackAction === 'seen') {
+              const storedSeen = '[seen]';
+              if (usesCreatorMemory) {
+                saveCreatorMemoryTurn(combinedText, storedSeen);
+              } else {
+                rememberConversationTurn(
+                  adapter.conversationKey,
+                  combinedText,
+                  storedSeen
+                );
+              }
+              recordPlainAckAction('seen');
+              continue;
+            }
             try {
-              await adapter.react(lastItem.ref, reactOnlyEmoji);
-              const storedReaction = `[reacted: ${reactOnlyEmoji}]`;
+              await adapter.react(lastItem.ref, reactOnlyEmoji!);
+              const storedReaction = `[reacted: ${reactOnlyEmoji!}]`;
               if (usesCreatorMemory) {
                 saveCreatorMemoryTurn(combinedText, storedReaction);
               } else {
@@ -855,6 +930,9 @@ async function flushCreatorBurst(): Promise<void> {
                   combinedText,
                   storedReaction
                 );
+              }
+              if (isPlainAck && canSendSeen) {
+                recordPlainAckAction('react');
               }
               recordAiReply();
             } catch {
