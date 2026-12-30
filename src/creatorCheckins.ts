@@ -59,9 +59,9 @@ const VALID_CHECKIN_ANGLES = new Set<string>(
 // Skip blue-tick double-chat when the bot just sent the creator off or gave a closing message.
 const URL_PATTERN = /https?:\/\/\S+/gi;
 const NEGATED_OR_PAST_CLOSING_PATTERN =
-  /\b(?:jangan|belum|belom|tadi|ga\s*jadi|gak\s*jadi|nggak\s*jadi)\s+(?:aku\s+)?(?:mau\s+)?(?:lanjutin|lanjut|sana|mandi|makan|istirahat|fokus|bobo|tidur|beresin)\b(?:\s+(?:dulu+|lagi+|sana+))?/gi;
+  /\b(?:jangan|belum|belom|tadi|tidak|engga|enggak|nggak|gak|ga)(?:\s+jadi)?\s+(?:aku\s+)?(?:mau\s+)?(?:lanjutin|lanjut+|sana+|mandi+|makan+|istirahat+|fokus+|bobo+|tidur+|beresin+)\b(?:\s+(?:dulu+|lagi+|sana+))?/gi;
 const BOT_CLOSING_OR_YIELDING_PATTERN =
-  /\b(?:lanjutin\s+dulu+|lanjut\s+dulu+|lanjut\s+(?:bobo+|tidur+)|sana+\s+(?:mandi+|tidur+|bobo+|makan+|lanjut+|beresin+|istirahat+)|(?:mandi+|tidur+|bobo+|makan+|istirahat+|lanjut+|beresin+)\s+sana+|(?:bobo+|tidur+)\s+lagi+\s+sana+|(?:mandi+|makan+|istirahat+|fokus+)\s+dulu+|have\s+a\s+(?:great|nice)\s+day+|rest\s+well+|sleep\s+well+|aku\s+(?:tidur+|bobo+)\s+dehh*|aku\s+mau\s+(?:mandi+|makan+)|(?:ati2|hati2|hati-hati)\s+di\s*jalan+|have\s+fun+|semangat\s+(?:ya+|terus+|projeknya+|ngodingnya+|nugasnya+|kuliahnya+|kerjanya+))\b/i;
+  /\b(?:lanjutin\s+dulu+|lanjut+\s+dulu+|lanjut+\s+(?:bobo+|tidur+)|mau\s+lanjut+(?!\s+(?:cerita|ngobrol|nanya|chat)\b)|(?:nanti|ntar)\s+kabarin\s+ya+|sana+\s+(?:mandi+|tidur+|bobo+|makan+|lanjut+|beresin+|istirahat+)|(?:mandi+|tidur+|bobo+|makan+|istirahat+|lanjut+|beresin+)\s+sana+|(?:bobo+|tidur+)\s+lagi+\s+sana+|(?:mandi+|makan+|istirahat+|fokus+)\s+dulu+|selamat\s+(?:makan+|jalan+2?|menikmati+)|have\s+a\s+(?:great|nice)\s+day+|rest\s+well+|sleep\s+well+|aku\s+(?:tidur+|bobo+)\s+dehh*|aku\s+mau\s+(?:mandi+|makan+)|(?:ati2|hati2|hati-hati)\s+di\s*jalan+|have\s+fun+|semangat\s+(?:ya+|terus+|projeknya+|ngodingnya+|nugasnya+|kuliahnya+|kerjanya+))\b/i;
 
 function isClosingOrYieldingBotMessage(text: string): boolean {
   const withoutUrls = text.replace(URL_PATTERN, ' ');
