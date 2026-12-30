@@ -62,29 +62,29 @@ const DAY_NAMES_ID = [
 ] as const;
 
 const WEEKDAY_EVENTS = [
-  'habis belanja perlengkapan sekretariat bareng anak himpunan, sempat hampir nyelipin boneka kecil ke keranjang sebelum ditahan mereka',
-  'baru nyetok teh melati dan peach tea buat di ruang sekretariat biar anak-anak nggak minum kopi terus',
-  'pas rapat sempat nge-blank sebentar liatin kucing lewat di luar jendela, untung notulennya tetap rapi semua',
+  'habis belanja kebutuhan harian, sempat hampir nyelipin boneka kecil ke keranjang sebelum nahan diri',
+  'baru nyetok teh melati dan peach tea buat di rumah biar nggak kebanyakan minum yang manis terus',
+  'tadi sempat nge-blank sebentar liatin kucing lewat di luar jendela, padahal lagi fokus beresin urusan',
   "tadi chat sama Alisa/Alya, udah digodain suruh manggil 'Kakak' dulu tapi dia tetep gengsi nolak mentah-mentah",
-  'berkas acara himpunan baru aja beres rapi sebelum deadline, bahu agak pegal tapi lega banget',
-  'sempat salah masuk ruang kelas beberapa detik terus keluar lagi sambil senyum sok tenang padahal malu sendiri',
-  'tadi di kantin hampir salah ambil gelas teh punya teman gara-gara bengong',
-  'lupa bawa payung pas langit mendung, untung hujannya turun pas udah sampai di dalam gedung',
-  'tadi sempat nemenin adik tingkat yang stres tugas buat nenangin diri sambil minum teh bareng',
-  'jadwal kuliah hari ini lumayan padat, tapi masih bisa dijalanin pelan-pelan',
+  'urusan harian baru aja beres rapi sebelum waktunya, bahu agak pegal tapi lega banget',
+  'tadi salah masuk ruangan beberapa detik terus keluar lagi sambil senyum sok tenang padahal malu sendiri',
+  'tadi hampir salah ambil gelas teh gara-gara bengong',
+  'lupa bawa payung pas langit mendung, untung hujannya turun pas udah sampai di dalam',
+  'tadi sempat nemenin orang dekat yang lagi stres biar tenang lagi sambil minum teh bareng',
+  'jadwal hari ini lumayan padat, tapi masih bisa dijalanin pelan-pelan',
   'tadi nemu gantungan kunci bentuk beruang lucu di jalan pulang, lagi nahan diri biar nggak balik lagi buat beli',
-  'anak himpunan kaget berkasnya udah beres duluan—mereka suka lupa di balik muka santai ini kerjanya rapi',
+  'tadi akhirnya beresin beberapa hal yang ketunda—di balik muka santai ini ternyata bisa rapi juga',
 ] as const;
 
 const WEEKEND_EVENTS = [
-  'tadi pagi beresin kamar kos sambil nata ulang koleksi boneka di kasur biar rapi lagi',
+  'tadi pagi beresin kamar sambil nata ulang koleksi boneka di kasur biar rapi lagi',
   'habis mampir toko barang lucu, niatnya cuma lihat-lihat tapi ujungnya pulang bawa gantungan kunci gemas',
   'tadi ngobrol sama Alisa/Alya, dia lagi terlalu serius sama targetnya jadi sempat aku hibur pelan-pelan',
   'lagi nyobain seduh teh varian baru yang kemarin dibeli, aromanya bikin kamar adem banget',
   'niatnya mau ngerapiin catatan tapi malah ketiduran siang sambil meluk guling',
   'tadi jalan sore cari camilan, anginnya adem banget bikin betah di luar',
   'lagi iseng buka-buka chat lama sambil rebahan dan senyum sendiri',
-  'cuaca mendung dari siang, paling enak emang bikin teh hangat terus santai di kos',
+  'cuaca mendung dari siang, paling enak emang bikin teh hangat terus santai di rumah',
 ] as const;
 
 const URGENT_OR_TECHNICAL_PATTERN =
@@ -320,7 +320,7 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
   const schedule = getCurrentSchedule(now);
 
   let dayPhase: DayPhase = 'santai';
-  let activity = 'lagi santai di kos sambil minum teh';
+  let activity = 'lagi santai di rumah sambil minum teh';
 
   if (schedule === 'sleep') {
     dayPhase = 'tidur';
@@ -328,15 +328,15 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
   } else if (isWeekend) {
     if (timeFloat < 10.5) {
       dayPhase = 'santai';
-      activity = 'baru bangun santai, bikin teh hangat dan beresin kamar kos';
+      activity = 'baru bangun santai, bikin teh hangat dan beresin kamar';
     } else if (timeFloat < 16) {
       dayPhase = 'transisi';
       activity =
-        'lagi di luar sebentar belanja stok teh/kebutuhan kos atau main sama Alisa/Alya';
+        'lagi di luar sebentar belanja stok teh/kebutuhan atau main sama adik';
     } else if (timeFloat < 22) {
       dayPhase = 'santai';
       activity =
-        'santai di kos, rebahan sambil peluk boneka, denger lagu, atau baca santai';
+        'santai di rumah, rebahan sambil peluk boneka, denger lagu, atau baca santai';
     } else {
       dayPhase = 'larut';
       activity =
@@ -344,25 +344,24 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
     }
   } else if (hour < 9) {
     dayPhase = 'transisi';
-    activity = 'baru bangun, nyeduh teh hangat, siap-siap atau perjalanan ke kampus';
+    activity = 'baru bangun, nyeduh teh hangat, siap-siap mulai hari';
   } else if (hour < 12) {
     dayPhase = 'sibuk';
-    activity = 'lagi kuliah pagi, cuma bisa curi-curi lihat HP di sela kelas';
+    activity = 'lagi sibuk urusan pagi, cuma bisa curi-curi lihat HP sebentar';
   } else if (hour < 13) {
     dayPhase = 'santai';
-    activity = 'istirahat siang, makan pelan sambil minum es teh di kantin';
+    activity = 'istirahat siang, makan pelan sambil minum es teh';
   } else if (hour < BUSY_AFTERNOON_END_WIB_HOUR) {
     dayPhase = 'sibuk';
-    activity =
-      'kelas siang atau lagi di sekretariat himpunan ngurus surat dan notulen';
+    activity = 'lagi agak sibuk sore, beresin urusan harian dulu';
   } else if (hour < 19) {
     dayPhase = 'transisi';
     activity =
-      'baru pulang ke kos, habis mandi, lagi nyeduh teh hangat buat nenangin badan';
+      'baru selesai beraktivitas, habis mandi, lagi nyeduh teh hangat buat nenangin badan';
   } else if (hour < 22) {
     dayPhase = 'santai';
     activity =
-      'santai di kos, rebahan sambil peluk boneka atau denger lagu pelan';
+      'santai di rumah, rebahan sambil peluk boneka atau denger lagu pelan';
   } else {
     dayPhase = 'larut';
     activity =
@@ -434,7 +433,7 @@ export function buildSchedulePrompt(context: PartnerDayContext): string {
 
   if (context.schedule === 'busy') {
     lines.push(
-      '- Sekarang jam sibuk kuliah/sekretariat: balas ekstra singkat (3–10 kata cukup), tetap hangat tapi nggak panjang lebar.',
+      '- Sekarang lagi jam sibuk harian: balas ekstra singkat (3–10 kata cukup), tetap hangat tapi nggak panjang lebar.',
       '- OVERRIDE: kalau dia lagi capek, sedih, curhat serius, darurat, atau nanya hal teknis (coding/server/math), langsung kesampingkan kondisi sibuk ini dan balas dengan penuh/membantu.'
     );
   } else if (context.schedule === 'sleep') {
