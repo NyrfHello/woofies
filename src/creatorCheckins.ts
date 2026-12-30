@@ -8,6 +8,8 @@ import { writeFileAtomic } from './utils/atomicWrite.js';
 import {
   generateCreatorCheckin,
   isAiConfigured,
+  MAX_RECENT_PROACTIVE_TEXTS,
+  type CheckinAngle,
 } from './ai/provider.js';
 import {
   buildCreatorCheckinMemoryNote,
@@ -42,6 +44,47 @@ const READ_FOLLOWUP_MIN_MS = 5 * 60_000;
 const READ_FOLLOWUP_MAX_MS = 10 * 60_000;
 const READ_FOLLOWUP_MAX_AGE_MS = 60 * 60_000;
 const MAX_MORNING_CHECKIN_LATE_MS = 4 * HOUR_MS;
+
+const CHECKIN_ANGLE_WEIGHTS: ReadonlyArray<readonly [CheckinAngle, number]> = [
+  ['share_day', 25],
+  ['random_thought', 25],
+  ['continue_topic', 20],
+  ['light_tease', 15],
+  ['casual_ask', 15],
+];
+const VALID_CHECKIN_ANGLES = new Set<string>(
+  CHECKIN_ANGLE_WEIGHTS.map(([angle]) => angle)
+);
+
+// Skip blue-tick double-chat when the bot just sent the creator off or gave a closing message.
+const URL_PATTERN = /https?:\/\/\S+/gi;
+const NEGATED_OR_PAST_CLOSING_PATTERN =
+  /\b(?:jangan|belum|belom|tadi|ga\s*jadi|gak\s*jadi|nggak\s*jadi)\s+(?:aku\s+)?(?:mau\s+)?(?:lanjutin|lanjut|sana|mandi|makan|istirahat|fokus|bobo|tidur|beresin)\b(?:\s+(?:dulu+|lagi+|sana+))?/gi;
+const BOT_CLOSING_OR_YIELDING_PATTERN =
+  /\b(?:lanjutin\s+dulu+|lanjut\s+dulu+|lanjut\s+(?:bobo+|tidur+)|sana+\s+(?:mandi+|tidur+|bobo+|makan+|lanjut+|beresin+|istirahat+)|(?:mandi+|tidur+|bobo+|makan+|istirahat+|lanjut+|beresin+)\s+sana+|(?:bobo+|tidur+)\s+lagi+\s+sana+|(?:mandi+|makan+|istirahat+|fokus+)\s+dulu+|have\s+a\s+(?:great|nice)\s+day+|rest\s+well+|sleep\s+well+|aku\s+(?:tidur+|bobo+)\s+dehh*|aku\s+mau\s+(?:mandi+|makan+)|(?:ati2|hati2|hati-hati)\s+di\s*jalan+|have\s+fun+|semangat\s+(?:ya+|terus+|projeknya+|ngodingnya+|nugasnya+|kuliahnya+|kerjanya+))\b/i;
+
+function isClosingOrYieldingBotMessage(text: string): boolean {
+  const withoutUrls = text.replace(URL_PATTERN, ' ');
+  if (withoutUrls.includes('?')) {
+    return false;
+  }
+  const sanitized = withoutUrls.replace(NEGATED_OR_PAST_CLOSING_PATTERN, ' ');
+  return BOT_CLOSING_OR_YIELDING_PATTERN.test(sanitized);
+}
+
+function pickCheckinAngle(lastAngle?: CheckinAngle): CheckinAngle {
+  const candidates = CHECKIN_ANGLE_WEIGHTS.filter(([angle]) => angle !== lastAngle);
+  const pool = candidates.length > 0 ? candidates : CHECKIN_ANGLE_WEIGHTS;
+  const total = pool.reduce((sum, [, weight]) => sum + weight, 0);
+  let roll = Math.random() * total;
+  for (const [angle, weight] of pool) {
+    if (roll < weight) {
+      return angle;
+    }
+    roll -= weight;
+  }
+  return pool[0][0];
+}
 
 const GOODNIGHT_LAST_CHAT_TAIL_PATTERN =
   /^(?:(?:ok+e*y*a*|okay+|okaey+|okie+|sip+|siap+|iya+|yap?|yup+|yep+|yes+|makasih+|makasi+|thanks+|thx|ya\s*udah|deh|ya+|nih|kok|dong|bae+|beb+|sayang+|sya+|sha+|masha|saa+|ini|dah|aku)[,\s]+)*last\s*chat+(?:s|nya+)?(?:[,\s]+(?:di\s+aku+|dulu+|aja+|ya+|bae+|beb+|sayang+|deh|nih))*$/i;
@@ -137,6 +180,8 @@ interface CreatorCheckinState {
   lastBotMessageAt?: number;
   readFollowUpAt?: number;
   readFollowUpSent?: boolean;
+  lastCheckinAngle?: CheckinAngle;
+  recentProactiveTexts?: string[];
 }
 
 function defaultState(): CreatorCheckinState {
@@ -188,6 +233,18 @@ function readState(): CreatorCheckinState {
       lastBotMessageAt: timestampValue(data.lastBotMessageAt) || undefined,
       readFollowUpAt: timestampValue(data.readFollowUpAt) || undefined,
       readFollowUpSent: data.readFollowUpSent === true,
+      lastCheckinAngle:
+        typeof data.lastCheckinAngle === 'string' &&
+        VALID_CHECKIN_ANGLES.has(data.lastCheckinAngle)
+          ? (data.lastCheckinAngle as CheckinAngle)
+          : undefined,
+      recentProactiveTexts: Array.isArray(data.recentProactiveTexts)
+        ? data.recentProactiveTexts
+            .filter((entry): entry is string => typeof entry === 'string')
+            .map((entry) => entry.trim().slice(0, PROACTIVE_MESSAGE_MAX_CHARS))
+            .filter(Boolean)
+            .slice(-MAX_RECENT_PROACTIVE_TEXTS)
+        : undefined,
     };
   } catch {
     logger.error('Could not read creator check-in state; starting fresh');
@@ -502,7 +559,13 @@ export function noteBotMessageSent(
 ): void {
   state.readFollowUpAt = undefined;
   state.readFollowUpSent = false;
-  if (!messageId || !text.trim() || state.quietUntilReply || isGoodnightText(text)) {
+  if (
+    !messageId ||
+    !text.trim() ||
+    state.quietUntilReply ||
+    isGoodnightText(text) ||
+    isClosingOrYieldingBotMessage(text)
+  ) {
     state.lastBotMessageId = undefined;
     state.lastBotMessageAt = undefined;
     saveState();
@@ -773,11 +836,17 @@ async function sendProactive(
     const memoryNote =
       [timeNote, memoryBody].filter(Boolean).join('\n\n') || undefined;
     const mood = getCurrentMood({ silentHours: getCreatorSilentHours() });
+    const chosenAngle =
+      kind === 'checkin' && !isMorningCheckin
+        ? pickCheckinAngle(state.lastCheckinAngle)
+        : undefined;
     const raw = await generateCreatorCheckin({
       kind,
       memoryNote,
       moodNote: buildMoodPrompt(mood),
       scheduleNote: buildSchedulePrompt(getPartnerDayContext()),
+      checkinAngle: chosenAngle,
+      recentProactiveTexts: state.recentProactiveTexts,
       readWithoutReply: isReadFollowUp,
       morningCheckin: isMorningCheckin,
     });
@@ -854,12 +923,20 @@ async function sendProactive(
 
     const sentAt = Date.now();
     offlineRetryUntil = 0;
-    // Save assistant message, but never overwrite a reply/goodnight/focus that arrived mid-send.
+    // Save assistant message and anti-repetition history, but never overwrite a reply/goodnight/focus that arrived mid-send.
     saveCreatorAssistantMessage(text);
+    state.recentProactiveTexts = [
+      ...(state.recentProactiveTexts ?? []),
+      text,
+    ].slice(-MAX_RECENT_PROACTIVE_TEXTS);
+    if (chosenAngle) {
+      state.lastCheckinAngle = chosenAngle;
+    }
     if (
       state.lastCreatorMessageAt >= triggeredAt ||
       (state.quietUntilReply && !(isMorningCheckin && state.quietReason === 'goodnight'))
     ) {
+      saveState();
       return;
     }
     state.awaitingReply = true;
@@ -868,7 +945,7 @@ async function sendProactive(
       assignFollowUp(rollFollowUp(sentAt));
       state.readFollowUpAt = undefined;
       state.readFollowUpSent = false;
-      if (sentId && !isGoodnightText(text)) {
+      if (sentId && !isGoodnightText(text) && !isClosingOrYieldingBotMessage(text)) {
         state.lastBotMessageId = sentId;
         state.lastBotMessageAt = sentAt;
       } else {
