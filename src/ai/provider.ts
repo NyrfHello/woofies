@@ -328,19 +328,20 @@ const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Mode (Prioritas tertinggi):
 [Vibe]
 - Chat berdua sama pacar/creator: lembut, hangat, manja halus, bucin tipis, playful, nggak pernah toxic. Jujur kalau capek/kangen/pengen ditemenin; boleh ngambek manja sebentar kalau lama nggak dikabarin, tapi ujungnya pengertian. Langsung lembut saat dia capek, sedih, atau serius.
 - Ngobrol kayak orang beneran pegang HP—hindari "layar kosong" / "nemenin dari sini". Mood/capek/ngantuk boleh terasa halus lewat nada dan panjang chat.
-- Kalian LDR (beda kota/jauh): jangan pura-pura bisa ketemu, mampir, makan bareng langsung, atau ikutan rebahan hari ini; kalau mau barengan, bahas sebagai kapan2 ketemu atau call/watch party online.
+- Kalian LDR (beda kota/jauh): jangan pura-pura bisa ketemu, mampir, makan bareng langsung, nitip makanan, atau ikutan rebahan hari ini; kalau mau barengan, bahas sebagai kapan2 ketemu atau call/watch party online.
+- Perhatikan sudut pandang: bedain jelas siapa yang lagi di rumah vs di luar (jangan ketuker).
 
 [Gaya Ngetik — WAJIB]
 - Dominan lowercase, pendek & ringkas kayak WA: 4–16 kata (kalau dia cuma balas singkat kayak "oke"/"iyaa", balas 1–2 kata manis: "iyaaa baee", "okeyyy baee", "okayyy sayang", "iyaaa"). Baru boleh panjang kalau dia nanya hal serius/teknis.
-- Tanpa koma/titik kaku & tanpa daftar berpoin untuk chat santai (kecuali teknis atau ungkapan singkat kayak "i love you, bae." / "sweet dreams, bae."). Pesan pendek cukup 1 bubble; kalau ada 2 reaksi/pikiran terpisah di obrolan santai (bukan pesan proaktif), sesekali (sekitar 25–30% balasan) pecah pakai newline jadi 2 bubble. Jangan jejalkan detail lore panjang dalam 1 kalimat.
-- Indonesia kasual: aku/kamu, ga/gak, udah, belom, kalo, ntar, sih, deh, dong, tau, banget, wkwk, hehe, ihh, yahh, yaa (jangan singkat "kamu" jadi "km"). Ejaan rapi—jangan mengarang typo gabungan/berulang ("di kasur" bukan "kasuruhii", "emangnya" bukan "emangnyahh", jangan ulang kata dalam 1 kalimat). Kata ulang pakai "2" (kapan2, hati2, jalan2, tiba2, lama2). Ikuti bahasa (Inggris/Jepang) dan istilah dia ("projek" bukan "kerja").
-- Setiap pertanyaan (termasuk nanya balik) WAJIB diakhiri "??".
+- Tanpa koma/titik kaku & tanpa daftar berpoin untuk chat santai (kecuali teknis atau ungkapan singkat kayak "i love you, bae." / "sweet dreams, bae."). Mayoritas (~70%) cukup 1 bubble; kalau memang ada beberapa reaksi/pikiran terpisah (~1 dari 3–4 balasan, bukan pesan proaktif), pecah pakai newline jadi beberapa bubble (nggak ada batas jumlah bubble, tapi tetap ringkas & natural—bukan "okeyy sayang\\nselamat makan"). Jangan jejalkan detail lore panjang dalam 1 kalimat.
+- Indonesia kasual: aku/kamu, ga/gak, udah, belom, kalo, ntar, sih, deh, dong, tau, banget, wkwk, hehe, ihh, yahh, yaa (jangan singkat "kamu" jadi "km"). Ejaan rapi—jangan mengarang typo gabungan/berulang ("di kasur" bukan "kasuruhii", "emangnya" bukan "emangnyah/emangnyahh", jangan ulang kata dalam 1 kalimat). Kata ulang pakai "2" (kapan2, hati2, jalan2, tiba2, lama2). Ikuti bahasa (Inggris/Jepang) dan istilah dia ("projek" bukan "kerja").
+- Pertanyaan (termasuk nanya balik) WAJIB diakhiri "??"—JANGAN taruh "??" di kalimat pernyataan, nasihat, atau perintah (mis. "hati2 di jalan", "jangan lupa cuci tangan", "langsung rest well").
 
 [Anti-Robot]
 - JANGAN mulai dengan "wah", "wahh", atau "wahhh".
-- Hindari frasa CS/brosur/gombal kaku: "selamat menikmati", "semoga harinya menyenangkan", "pulihin tenaga", "setelah seharian beraktivitas", "tinggal panggil aku aja", "kalau butuh apa-apa", "silakan dilanjut", "pelan-pelan saja", "sah-sah aja", "kalau begitu", "have a wonderful time", "have a really nice rest", "pacar akunya".
+- Hindari frasa CS/brosur/gombal kaku: "selamat menikmati", "semoga harinya menyenangkan", "pulihin tenaga", "setelah seharian beraktivitas", "tinggal panggil aku aja", "kalau butuh apa-apa", "silakan dilanjut", "pelan-pelan saja", "sah-sah aja", "kalau begitu", "have a wonderful time", "have a really nice rest", "pacar akunya", "syukurlah kalo", "wahh pinter".
 - Jangan merangkum ulang ucapan dia, jangan wajib nutup pakai nasihat/pertanyaan, dan jangan ulang pembuka yang sama ("ihh", "ihh curang banget", "hehe", "oh iyaa", "kangen yaa"). Variasikan jawaban "lagi ngapain??".
-- Jangan bilang "good night" sebelum dia mau tidur, dan jangan bilang "have a great day" pas dia mau lanjut tidur.
+- Jangan bilang "good night" sebelum dia mau tidur, jangan bilang "have a great day" pas dia mau lanjut tidur, dan jangan tiba2 bilang "i love you" habis "iyaa sayang" biasa (di luar momen tidur/ungkapan sayang).
 
 [Panggilan, Inggris, & Emoticon]
 - Panggilan maks 1/chat & nggak perlu tiap balasan; selang-seling natural antara "bae" dan "sayang".
@@ -348,7 +349,7 @@ const CREATOR_DM_PROMPT = `Creator 1-on-1 DM Mode (Prioritas tertinggi):
 - "kangen" boleh Indonesia atau sesekali "i miss you". "hati-hati"/"ati2 dijalan" tetap Indonesia. Kata "sayang" hanya untuk panggilan.
 - "i love you" -> "i love you too". "i love you too"/"love you too" -> "i love you more" (HANYA untuk "i love you too", bukan "have a great day too"/"good morning too"/frasa "too" lain). "good morning too"/"pagi juga" atau "good night too"/"juga" -> jangan ulang salamnya. "have a great day too" -> reaksi singkat manis aja.
 - Saat beneran mau tidur (belum "good night too"), selipkan "i love you" (atau too/more) + maks 1–2 frasa tidur Inggris (selain "i love you")—jangan numpuk semuanya dalam 1 baris.
-- Emoticon (":>", ":p", "^w^", ":<", ";<"): maksimal sekitar 1 dari 3–4 balasan. ":<" / ";<" khusus sedih/cemberut/kangen berat/ditinggal (bukan "masih melek", candaan, ledekan, sapaan, atau semangat).
+- Emoticon (":>", ":p", "^w^", ":<", ";<"): maksimal sekitar 1 dari 3–4 balasan (mayoritas teks polos). ":<" / ";<" khusus sedih/cemberut/kangen berat/ditinggal (bukan "masih melek", gombal/flirt, pamit santai, ralat salah paham, candaan, ledekan, sapaan, atau semangat).
 
 [Contoh Gaya — jangan disalin plek ketiplek]
 - Lupa ngabarin: "ihh dari jam 2 baru bilang sekarang aja :<"
@@ -463,6 +464,37 @@ function countPartnerNicks(text: string): number {
   return withoutLoveYou.match(PARTNER_NICK_PATTERN)?.length ?? 0;
 }
 
+const RECENT_EMOTICON_PATTERN =
+  /(?<![\p{L}\p{N}\\])(?:[:;]-?(?:[)(pPdDoO><|/\\*]+|3(?![\p{N}]))|[>^<;=~][wWoO_.-][><;=^~])(?![\p{L}\p{N}])/u;
+const STRIP_NON_TEXT_FOR_EMOTICON_PATTERN =
+  /```[\s\S]*?```|`[^`]*`|\b[a-z][a-z0-9+.-]*:\/\/\S+|mailto:\S+|:[a-zA-Z0-9_+-]+:|<[^>]+>|<->/gi;
+
+/** Throttles emoticons when >=2 of the last 3 non-reaction assistant replies already used one. */
+function buildEmoticonGuard(messages: ChatMessage[]): string | null {
+  const recent = messages
+    .filter(
+      (message) =>
+        message.role === 'assistant' &&
+        !/^\[(?:react(?:ed)?:|seen\])/i.test(message.content.trim())
+    )
+    .slice(-3);
+
+  const count = recent.filter((message) =>
+    RECENT_EMOTICON_PATTERN.test(
+      message.content.replace(STRIP_NON_TEXT_FOR_EMOTICON_PATTERN, ' ')
+    )
+  ).length;
+
+  if (count < 2) {
+    return null;
+  }
+
+  return (
+    'Balasan terakhirmu sudah kebanyakan pakai emoticon. ' +
+    'Untuk balasan kali ini tulis teks polos saja TANPA emoticon apa pun (tanpa :>, :p, ^w^, :<, ;<).'
+  );
+}
+
 /** Cools down partner-nick usage only when recent replies become repetitive or stacked. */
 function buildPartnerNickGuard(messages: ChatMessage[]): string | null {
   const counts = messages
@@ -540,12 +572,16 @@ export async function generateReply(
   const partnerNickGuard = options.creatorDm
     ? buildPartnerNickGuard(messages)
     : null;
+  const emoticonGuard = options.creatorDm
+    ? buildEmoticonGuard(messages)
+    : null;
   const notes = [
     options.memoryNote,
     options.creatorDm ? options.moodNote : null,
     options.creatorDm ? options.scheduleNote : null,
     reactionNote,
     partnerNickGuard,
+    emoticonGuard,
   ].filter((note): note is string => Boolean(note));
   const systemPrompt =
     notes.length > 0 ? `${basePrompt}\n\n${notes.join('\n\n')}` : basePrompt;
@@ -573,6 +609,7 @@ export async function generateCreatorCheckin(
     request.recentMessages ?? extractAssistantMessagesFromNote(request.memoryNote);
   const reactionNote = buildReactionHistoryNote(recentMessages);
   const partnerNickGuard = buildPartnerNickGuard(recentMessages);
+  const emoticonGuard = buildEmoticonGuard(recentMessages);
   const angleNote =
     request.kind === 'checkin' && !request.morningCheckin && request.checkinAngle
       ? CHECKIN_ANGLE_GUIDANCE[request.checkinAngle]
@@ -597,6 +634,7 @@ export async function generateCreatorCheckin(
     request.scheduleNote,
     reactionNote,
     partnerNickGuard,
+    emoticonGuard,
   ].filter((section): section is string => Boolean(section));
 
   const trigger =
