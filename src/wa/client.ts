@@ -379,6 +379,8 @@ function createWaCreatorDmAdapter(): CreatorDmAdapter<WAMessage> {
     conversationKey: config.creatorMemoryKey,
     rateLimitKey: config.creatorMemoryKey,
     isConnected: () => connected && Boolean(activeSock),
+    supportsReadReceipts: () =>
+      config.wa.readReceipts && connected && Boolean(activeSock),
     isSessionActive: () => presence.isInActiveSession(),
     getPreOpenDelayMs: (isUrgent, isActiveChat) =>
       getWaPreOpenDelayMs(isUrgent, isActiveChat),
