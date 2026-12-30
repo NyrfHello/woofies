@@ -358,7 +358,11 @@ export type ParsedReactionReply =
   | { kind: 'text'; text: string };
 
 const EXACT_REACT_PATTERN = /^\s*\[REACT(?:ED)?:\s*([^\]]+?)\s*\]\s*$/i;
+const EXACT_SEEN_PATTERN = /^\s*\[seen\]\s*$/i;
 const ANY_REACT_TAG_PATTERN = /\[REACT(?:ED)?:[^\]]*\]/gi;
+const STANDALONE_SEEN_TAG_PATTERN =
+  /(?<![\p{L}\p{N}_])\[seen\](?![\p{L}\p{N}_])/giu;
+const CODE_SPAN_OR_FENCE_PATTERN = /(```[\s\S]*?```|`[^`]*`)/g;
 
 function normalizeEmojiKey(value: string): string {
   return value.trim().replace(/\uFE0F/g, '');
@@ -368,13 +372,32 @@ const CANONICAL_REACTION_MAP = new Map<string, string>(
   ALLOWED_REACTION_EMOJIS.map((emoji) => [normalizeEmojiKey(emoji), emoji])
 );
 
-/** Removes any stray `[REACT:...]` or `[reacted:...]` markers without turning bare emojis into reactions. */
+/** Removes any stray `[REACT:...]`, `[reacted:...]`, or standalone `[seen]` markers (leaving code spans and identifier indexing like `visited[seen]` intact). */
 export function stripReactionTags(value: string): string {
-  return value.replace(ANY_REACT_TAG_PATTERN, '').trim();
+  const withoutReact = value.replace(ANY_REACT_TAG_PATTERN, '');
+  if (!/\[seen\]/i.test(withoutReact)) {
+    return withoutReact.trim();
+  }
+  return withoutReact
+    .split(CODE_SPAN_OR_FENCE_PATTERN)
+    .map((segment, index) => {
+      if (index % 2 === 1) {
+        return segment;
+      }
+      const replaced = segment.replace(STANDALONE_SEEN_TAG_PATTERN, '');
+      return replaced === segment
+        ? segment
+        : replaced.replace(/[ \t]{2,}/g, ' ');
+    })
+    .join('')
+    .trim();
 }
 
-/** Parses `[REACT:<emoji>]`, `[reacted:<emoji>]`, or bare allowed emoji responses and strips stray markers from text. */
+/** Parses `[REACT:<emoji>]`, `[reacted:<emoji>]`, `[seen]`, or bare allowed emoji responses and strips stray markers from text. */
 export function parseReactionReply(value: string): ParsedReactionReply {
+  if (EXACT_SEEN_PATTERN.test(value)) {
+    return { kind: 'text', text: '' };
+  }
   const exact = value.match(EXACT_REACT_PATTERN);
   if (exact) {
     const canonical = CANONICAL_REACTION_MAP.get(normalizeEmojiKey(exact[1]));
@@ -398,6 +421,7 @@ export function parseReactionReply(value: string): ParsedReactionReply {
 const TRAILING_EMOTICON_PATTERN =
   /\s+(?:[:;][)(pPdDoO3><|/\\]+|[>^<;=][wWoO_.-][><;=^]|[:;=]-?[)(pPdDoO]+|[^\p{L}\p{N}\s]+)$/u;
 const STRETCH_EXCLUDED_ENDINGS = /[qvxzj]$/i;
+const STRETCH_EXCLUDED_WORDS = /^[wk]{3,}$/i;
 const STRETCH_SHORT_WORDS = new Set(['ya', 'hi', 'oh', 'eh', 'ok', 'no', 'ga']);
 const PROTECTED_INLINE_TOKEN_PATTERN = /(`[^`]*`|:[a-zA-Z0-9_+-]+:|<[^>]+>)/g;
 const INLINE_SHORT_STRETCH_PATTERN =
@@ -485,7 +509,8 @@ export function stretchEndingLetter(value: string): string {
   const prevChar = word[word.length - 2];
   if (
     lastChar.toLowerCase() === prevChar.toLowerCase() ||
-    STRETCH_EXCLUDED_ENDINGS.test(lastChar)
+    STRETCH_EXCLUDED_ENDINGS.test(lastChar) ||
+    STRETCH_EXCLUDED_WORDS.test(word)
   ) {
     return base;
   }
