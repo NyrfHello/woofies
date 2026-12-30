@@ -18,8 +18,8 @@ const SUMMARY_MAX_CHARS = 1500;
 const SUMMARY_BATCH_MESSAGES = 20;
 const SUMMARY_MESSAGE_MAX_CHARS = 500;
 const MEMORY_NOTE_MAX_CHARS = 4000;
-const CHECKIN_RECENT_LIMIT = 10;
-const CHECKIN_RECENT_MAX_CHARS = 2500;
+const CHECKIN_RECENT_LIMIT = 20;
+const CHECKIN_RECENT_MAX_CHARS = 6500;
 const CHECKIN_RECENT_MESSAGE_MAX_CHARS = 300;
 const CHECKIN_SUMMARY_MAX_CHARS = 1200;
 const STORE_RETRY_DELAY_MS = 60_000;
@@ -288,14 +288,19 @@ export function buildCreatorCheckinMemoryNote(): string | null {
   try {
     const cutoffAt = memory.getHistoryCutoffAt();
     const recent = memory.getRecent(CHECKIN_RECENT_LIMIT, cutoffAt);
+    const renderedLen = (content: string): number =>
+      Math.min(
+        content.replace(/\s+/g, ' ').trim().length,
+        CHECKIN_RECENT_MESSAGE_MAX_CHARS
+      ) + 14;
     let recentChars = recent.reduce(
-      (sum, message) => sum + message.content.length,
+      (sum, message) => sum + renderedLen(message.content),
       0
     );
     while (recent.length > 2 && recentChars > CHECKIN_RECENT_MAX_CHARS) {
       const dropped = recent.shift();
       if (dropped) {
-        recentChars -= dropped.content.length;
+        recentChars -= renderedLen(dropped.content);
       }
     }
 
