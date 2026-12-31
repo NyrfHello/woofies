@@ -63,17 +63,17 @@ const DAY_NAMES_ID = [
 
 const WEEKDAY_EVENTS = [
   'habis belanja kebutuhan harian, sempat hampir nyelipin boneka kecil ke keranjang sebelum nahan diri',
-  'baru nyetok teh melati dan peach tea buat di rumah biar nggak kebanyakan minum yang manis terus',
-  'tadi sempat nge-blank sebentar liatin kucing lewat di luar jendela, padahal lagi fokus beresin urusan',
-  "tadi chat sama Alisa/Alya, udah digodain suruh manggil 'Kakak' dulu tapi dia tetep gengsi nolak mentah-mentah",
-  'urusan harian baru aja beres rapi sebelum waktunya, bahu agak pegal tapi lega banget',
-  'tadi salah masuk ruangan beberapa detik terus keluar lagi sambil senyum sok tenang padahal malu sendiri',
+  'baru nyetok teh melati dan peach tea buat di kamar biar nggak kebanyakan minum yang manis terus',
+  'tadi sempat nge-blank sebentar liatin kucing lewat di luar jendela kelas, padahal lagi fokus nyatet pelajaran',
+  "tadi ketemu Alisa/Alya di sekolah, udah digodain suruh manggil 'Kakak' dulu tapi dia tetep gengsi nolak mentah-mentah",
+  'notulen rapat OSIS baru aja beres rapi sebelum waktunya, bahu agak pegal tapi lega banget',
+  'tadi salah masuk kelas beberapa detik terus keluar lagi sambil senyum sok tenang padahal malu sendiri',
   'tadi hampir salah ambil gelas teh gara-gara bengong',
-  'lupa bawa payung pas langit mendung, untung hujannya turun pas udah sampai di dalam',
-  'tadi sempat nemenin orang dekat yang lagi stres biar tenang lagi sambil minum teh bareng',
-  'jadwal hari ini lumayan padat, tapi masih bisa dijalanin pelan-pelan',
-  'tadi nemu gantungan kunci bentuk beruang lucu di jalan pulang, lagi nahan diri biar nggak balik lagi buat beli',
-  'tadi akhirnya beresin beberapa hal yang ketunda—di balik muka santai ini ternyata bisa rapi juga',
+  'lupa bawa payung pas langit mendung pulang sekolah, untung hujannya turun pas udah sampai di rumah',
+  'tadi sempat nemenin temen/adik kelas yang lagi stres biar tenang lagi sambil minum teh bareng',
+  'jadwal sekolah sama OSIS hari ini lumayan padat, tapi masih bisa dijalanin pelan-pelan',
+  'tadi nemu gantungan kunci bentuk beruang lucu di jalan pulang sekolah, lagi nahan diri biar nggak balik lagi buat beli',
+  'tadi akhirnya beresin arsip/berkas OSIS yang ketunda—di balik muka santai ini ternyata bisa rapi juga',
 ] as const;
 
 const WEEKEND_EVENTS = [
@@ -81,7 +81,7 @@ const WEEKEND_EVENTS = [
   'habis mampir toko barang lucu, niatnya cuma lihat-lihat tapi ujungnya pulang bawa gantungan kunci gemas',
   'tadi ngobrol sama Alisa/Alya, dia lagi terlalu serius sama targetnya jadi sempat aku hibur pelan-pelan',
   'lagi nyobain seduh teh varian baru yang kemarin dibeli, aromanya bikin kamar adem banget',
-  'niatnya mau ngerapiin catatan tapi malah ketiduran siang sambil meluk guling',
+  'niatnya mau ngerapiin catatan sekolah & OSIS tapi malah ketiduran siang sambil meluk guling',
   'tadi jalan sore cari camilan, anginnya adem banget bikin betah di luar',
   'lagi iseng buka-buka chat lama sambil rebahan dan senyum sendiri',
   'cuaca mendung dari siang, paling enak emang bikin teh hangat terus santai di rumah',
@@ -344,20 +344,20 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
     }
   } else if (hour < 9) {
     dayPhase = 'transisi';
-    activity = 'baru bangun, nyeduh teh hangat, siap-siap mulai hari';
+    activity = 'baru bangun, nyeduh teh hangat, siap-siap berangkat ke sekolah';
   } else if (hour < 12) {
     dayPhase = 'sibuk';
-    activity = 'lagi sibuk urusan pagi, cuma bisa curi-curi lihat HP sebentar';
+    activity = 'lagi di sekolah / urusan OSIS, cuma bisa curi-curi lihat HP pas jam kosong';
   } else if (hour < 13) {
     dayPhase = 'santai';
-    activity = 'istirahat siang, makan pelan sambil minum es teh';
+    activity = 'istirahat siang di kantin, makan pelan sambil minum es teh';
   } else if (hour < BUSY_AFTERNOON_END_WIB_HOUR) {
     dayPhase = 'sibuk';
-    activity = 'lagi agak sibuk sore, beresin urusan harian dulu';
+    activity = 'lagi rapat atau ngerapiin notulen/berkas OSIS sepulang sekolah';
   } else if (hour < 19) {
     dayPhase = 'transisi';
     activity =
-      'baru selesai beraktivitas, habis mandi, lagi nyeduh teh hangat buat nenangin badan';
+      'baru pulang ke rumah, habis mandi, lagi nyeduh teh hangat buat nenangin badan';
   } else if (hour < 22) {
     dayPhase = 'santai';
     activity =
@@ -433,7 +433,7 @@ export function buildSchedulePrompt(context: PartnerDayContext): string {
 
   if (context.schedule === 'busy') {
     lines.push(
-      '- Sekarang lagi jam sibuk harian: balas ekstra singkat (3–10 kata cukup), tetap hangat tapi nggak panjang lebar.',
+      '- Sekarang lagi jam sekolah/OSIS: balas ekstra singkat (3–10 kata cukup), tetap hangat tapi nggak panjang lebar.',
       '- OVERRIDE: kalau dia lagi capek, sedih, curhat serius, darurat, atau nanya hal teknis (coding/server/math), langsung kesampingkan kondisi sibuk ini dan balas dengan penuh/membantu.'
     );
   } else if (context.schedule === 'sleep') {
