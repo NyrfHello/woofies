@@ -242,12 +242,14 @@ const NYA_H_DOUBLE_PATTERN =
 const NYA_H_REAL_WORDS = /^(?:ng|meng|dik|mer|di)?(?:kunyah|unyah|renyah|enyah)h*$/i;
 const EMANGNYAH_PATTERN =
   /(?<![\p{L}\p{N}])(emangnya)h+(?![\p{L}\p{N}])/giu;
+const SYUKURLAH_PATTERN =
+  /(?<![\p{L}\p{N}])syukurlah(?:\s+(?:(?:kalo|kalau)\s+gitu|deh+))?(?![\p{L}\p{N}])/giu;
 const STATEMENT_REMINDER_PATTERN =
-  /\b(?:jangan\s+(?:lupa|ngebut|diporsir)|(?:ati2|hati2|hati-hati)\s+di\s*jalan|langsung\s+(?:istirahat|rest\s+well|mandi|makan|tidur|bobo)|selamat\s+(?:makan|tidur|jalan2?))\b/i;
+  /\b(?:jangan\s+(?:terlalu\s+)?(?:lupa|ngebut|diporsir|kecapekan|capek2?|cape2?|keseringan|kebanyakan|begadang|telat|bandel)|(?:ati2|hati2|hati-hati)\s+di\s*jalan|langsung\s+(?:istirahat|rest\s+well|mandi|makan|tidur|bobo)|selamat\s+(?:makan|tidur|jalan2?))\b/i;
 const QUESTION_INDICATOR_PATTERN =
   /\b(?:apa|apakah|adakah|benarkah|bisakah|maukah|sudahkah|udahkah|bukankah|tidakkah|haruskah|bolehkah|tahukah|kenapa|knp|mengapa|gimana|gmn|bagaimana|kapan|siapa|dimana|di\s+mana|kemana|ke\s+mana|berapa|belom|belum|kan|kok|masa|serius|beneran|atau|ga|gak|nggak|engga|enggak|bisa|mau|emang|udah|sudah)\b/i;
 
-/** Removes robotic leading "wah", fixes "emangnyah(h)" / "*nyahh" typos, and strips bogus trailing "?" on pure reminder/advice lines outside code/URLs. */
+/** Removes robotic leading "wah", fixes "emangnyah(h)" / "*nyahh" typos, swaps stiff "syukurlah", and strips bogus trailing "?" on pure reminder/advice lines outside code/URLs. */
 function normalizeCreatorQuirks(text: string): string {
   const parts = text.split(PROTECTED_CASUAL_PUNCT_PATTERN);
   const cleanedParts = parts.map((segment, index) => {
@@ -258,7 +260,8 @@ function normalizeCreatorQuirks(text: string): string {
       .replace(EMANGNYAH_PATTERN, '$1')
       .replace(NYA_H_DOUBLE_PATTERN, (match, base: string) =>
         NYA_H_REAL_WORDS.test(match) ? match : base
-      );
+      )
+      .replace(SYUKURLAH_PATTERN, 'bagus dehh');
   });
 
   const plainText = cleanedParts
