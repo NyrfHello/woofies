@@ -30,6 +30,7 @@ interface ProviderSettings {
 const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta';
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1';
 const GROQ_API_URL = 'https://api.groq.com/openai/v1';
+const HELIPOD_API_URL = 'https://ai.helipod.io/v1';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_ATTEMPTS = 4;
@@ -185,7 +186,12 @@ async function callOpenAiCompatible(
   systemPrompt: string,
   options: CallProviderOptions = {}
 ): Promise<string> {
-  const baseUrl = settings.provider === 'groq' ? GROQ_API_URL : OPENROUTER_API_URL;
+  const baseUrl =
+    settings.provider === 'groq'
+      ? GROQ_API_URL
+      : settings.provider === 'helipod'
+        ? HELIPOD_API_URL
+        : OPENROUTER_API_URL;
   const url = `${baseUrl}/chat/completions`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
