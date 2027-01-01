@@ -34,7 +34,7 @@ function requireEnv(name: string): string {
 }
 
 /** Supported free AI providers. */
-export type AiProviderName = 'gemini' | 'openrouter' | 'groq';
+export type AiProviderName = 'gemini' | 'openrouter' | 'groq' | 'helipod';
 
 /** All AI chat settings. */
 export interface AiConfig {
@@ -95,7 +95,12 @@ function parseAiProvider(
 ): AiProviderName {
   const candidate = value?.trim().toLowerCase();
 
-  if (candidate === 'gemini' || candidate === 'openrouter' || candidate === 'groq') {
+  if (
+    candidate === 'gemini' ||
+    candidate === 'openrouter' ||
+    candidate === 'groq' ||
+    candidate === 'helipod'
+  ) {
     return candidate;
   }
 
