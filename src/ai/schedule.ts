@@ -5,6 +5,7 @@ import { logger } from '../utils/logger.js';
 
 export type ScheduleState = 'free' | 'busy' | 'sleep';
 export type DayPhase = 'tidur' | 'sibuk' | 'transisi' | 'santai' | 'larut';
+export type EventSlot = 'siang' | 'malam';
 
 export interface PartnerDayContext {
   dateKey: string;
@@ -13,8 +14,16 @@ export interface PartnerDayContext {
   isWeekend: boolean;
   schedule: ScheduleState;
   dayPhase: DayPhase;
+  eventSlot: EventSlot;
+  isSpontaneousOuting: boolean;
   activity: string;
   dailyEvent: string;
+}
+
+interface OutingScenario {
+  outingActivity: string;
+  postOutingActivity: string;
+  eventText: string;
 }
 
 export const HOUR_MS = 60 * 60_000;
@@ -61,31 +70,149 @@ const DAY_NAMES_ID = [
   'Sabtu',
 ] as const;
 
-const WEEKDAY_EVENTS = [
-  'habis belanja kebutuhan harian, sempat hampir nyelipin boneka kecil ke keranjang sebelum nahan diri',
-  'baru nyetok teh melati dan peach tea buat di kamar biar nggak kebanyakan minum yang manis terus',
-  'tadi sempat nge-blank sebentar liatin kucing lewat di luar jendela kelas, padahal lagi fokus nyatet pelajaran',
-  "tadi ketemu Alisa/Alya di sekolah, udah digodain suruh manggil 'Kakak' dulu tapi dia tetep gengsi nolak mentah-mentah",
-  'notulen rapat OSIS baru aja beres rapi sebelum waktunya, bahu agak pegal tapi lega banget',
+const SPONTANEOUS_OUTING_MOD = 6; // ~16.7% chance per day on free afternoon/evening windows
+const PLAIN_SLOT_MOD = 5; // 20% uneventful slot chance
+
+const WEEKDAY_SIANG_EVENTS = [
+  'tadi pas jam kosong diajak main UNO bareng temen sekelas, rame banget sampai hampir lupa bel masuk',
+  'diajak temen mampir beli es krim/jajanan di depan sekolah pas istirahat',
+  'dimintain tolong nemenin temen nyari pulpen sama kado mendadak di toko dekat sekolah',
+  'numpang neduh bareng temen gara-gara hujan deras pas jam pulang, ujungnya malah ngobrol ngalor-ngidul',
+  'tiba-tiba diajak foto bareng sama temen-temen di lorong kelas abis jam pelajaran beres',
+  'pas jam istirahat diajak tukeran bekal sama temen sebangku, lauknya ternyata lebih enak dari punyaku',
+  'abis pelajaran terakhir tiba-tiba diajak temen mampir beli minuman manis di depan gerbang',
+  'temen sekelas minta diajarin sedikit bagian catatan yang tadi kelewat, jadi ikutan ngulang bareng',
+  'mau beli jajanan favorit di kantin, eh habis tepat pas giliran aku',
+  'iket rambut/pulpen kesayangan sempat hilang, ternyata nyelip di kantong tas paling bawah',
+  'ketemu kucing duduk santai di parkiran sekolah terus sempat keasyikan ngajak ngobrol bentar',
+  'niat pulang cepet tapi kelamaan nunggu jemputan gara-gara jalanan macet',
+  'sepatu yang baru dibersihin malah kena cipratan genangan air di jalan',
+  'hampir bawa buku tulis yang salah ke sekolah pagi tadi, untung ketahuan pas baru keluar kamar',
+  'tadi pas beli minum uang pasnya kurang receh seribu, untung nemu koin nyelip di saku rok/tas',
+  'notulen rapat OSIS akhirnya beres rapi lebih cepet, bahu agak pegal tapi lega',
   'tadi salah masuk kelas beberapa detik terus keluar lagi sambil senyum sok tenang padahal malu sendiri',
-  'tadi hampir salah ambil gelas teh gara-gara bengong',
+  'sempat nge-blank sebentar liatin kucing lewat di luar jendela kelas padahal lagi nyatet pelajaran',
+  'jadwal sekolah sama OSIS hari ini lumayan padat, tapi masih kejalanin pelan-pelan',
+  'tadi sempat nahan ngantuk banget pas jam pelajaran siang yang kelasnya agak gerah',
+  'diminta bantuin nyusun jadwal singkat buat acara sekolah bulan depan, lumayan seru tapi bikin pegal juga',
+  "tadi ketemu adek di sekolah, udah digodain suruh manggil 'Kakak' dulu tapi tetep gengsi nolak",
+  'tadi nemu gantungan kunci beruang lucu di jalan pulang sekolah, masih nahan diri biar nggak balik lagi buat beli',
+  'sempat hampir salah ambil gelas minuman gara-gara bengong pas istirahat',
   'lupa bawa payung pas langit mendung pulang sekolah, untung hujannya turun pas udah sampai di rumah',
-  'tadi sempat nemenin temen/adik kelas yang lagi stres biar tenang lagi sambil minum teh bareng',
-  'jadwal sekolah sama OSIS hari ini lumayan padat, tapi masih bisa dijalanin pelan-pelan',
-  'tadi nemu gantungan kunci bentuk beruang lucu di jalan pulang sekolah, lagi nahan diri biar nggak balik lagi buat beli',
-  'tadi akhirnya beresin arsip/berkas OSIS yang ketunda—di balik muka santai ini ternyata bisa rapi juga',
+  'tadi sempat nemenin temen/adik kelas yang lagi stres soal tugas biar tenang lagi sebentar',
 ] as const;
 
-const WEEKEND_EVENTS = [
-  'tadi pagi beresin kamar sambil nata ulang koleksi boneka di kasur biar rapi lagi',
-  'habis mampir toko barang lucu, niatnya cuma lihat-lihat tapi ujungnya pulang bawa gantungan kunci gemas',
-  'tadi ngobrol sama Alisa/Alya, dia lagi terlalu serius sama targetnya jadi sempat aku hibur pelan-pelan',
-  'lagi nyobain seduh teh varian baru yang kemarin dibeli, aromanya bikin kamar adem banget',
-  'niatnya mau ngerapiin catatan sekolah & OSIS tapi malah ketiduran siang sambil meluk guling',
-  'tadi jalan sore cari camilan, anginnya adem banget bikin betah di luar',
-  'lagi iseng buka-buka chat lama sambil rebahan dan senyum sendiri',
-  'cuaca mendung dari siang, paling enak emang bikin teh hangat terus santai di rumah',
+const WEEKDAY_MALAM_EVENTS = [
+  'lagi mager rebahan, tiba-tiba disuruh ke warung/minimarket dekat rumah buat beli kebutuhan dapur',
+  'iseng bikin mi/telur sendiri buat camilan malam tapi agak kebanyakan air',
+  'WiFi rumah sempat lemot belasan menit jadi cuma bisa bengong sambil dengerin lagu offline',
+  'ketiduran sebentar sore tadi, pas bangun sempat bingung ini udah besok apa masih hari yang sama',
+  'habis bantuin nyiapin meja makan bentar di rumah sebelum masuk kamar lagi',
+  'baterai HP tadi sempet tinggal 6% gara-gara lupa colok charger pas balik dari sekolah',
+  'lagi nyari judul lagu yang cuma inget nadanya doang tapi lupa liriknya',
+  'keterusan nonton potongan video/series yang nggak sengaja lewat di beranda',
+  'iseng coret-coret gambar kecil di halaman belakang buku catatan',
+  'ganti wallpaper sama nata ulang layar HP karena bosan sama tampilan lama',
+  'niat ngerapiin meja belajar, malah nemu barang lama terus berakhir nostalgia sebentar',
+  'tadi niat cuma buka catatan 10 menit, malah keterusan nyusun stiker lucu di sampul buku',
+  'sempet iseng lihat-lihat resep roti/kue simpel padahal bahannya belum tentu ada di dapur',
+  'malam ini anginnya adem banget, enak cuma selimutan sambil buka chat santai',
+  'habis mandi air hangat, badan yang tadi agak pegal jadi lumayan rileks',
+  'tadi hujan turun pelan pas sore, suaranya bikin betah banget diem di kamar',
+  'makan malam tadi lumayan lahap gara-gara abis kegiatan seharian terasa lebih lapar',
+  'baru nyeduh teh chamomile hangat di kamar sambil santai sebentar sebelum tidur',
+  'lagi nata ulang posisi boneka di kasur gara-gara tadi kesenggol berantakan',
+  'sempat godain adek lewat chat rumah karena dia masih kelihatan serius banget',
+  'stok teh melati di rumah tinggal sedikit, kepikiran besok-besok pengen nyari varian lain sekalian',
+  'nemu stiker kecil lucu waktu beresin tempat pensil buat besok sekolah',
 ] as const;
+
+const WEEKEND_SIANG_EVENTS = [
+  'tiba-tiba diajak temen jajan seblak/es krim siang ini padahal niatnya cuma di rumah',
+  'diajak temen mampir ke photobooth/toko kecil dekat rumah sebentar',
+  'janjian ngerjain tugas bareng temen, tapi ujungnya kebanyakan ngobrol daripada nugas',
+  'numpang neduh sebentar bareng temen gara-gara gerimis turun mendadak di jalan',
+  'nemenin temen lihat-lihat buku/alat tulis di toko buku dekat rumah sebentar',
+  'diajak temen jalan sore santai cari angin sambil beli jajanan kaki lima',
+  'baterai HP sempat sisa dikit pas di luar gara-gara lupa bawa charger',
+  'habis mampir beli camilan, antreannya lumayan panjang tapi untung dapat yang terakhir',
+  'ketemu anak kucing di depan minimarket sampai betah diem beberapa menit',
+  'niatnya cuma beli satu barang, eh pulang-pulang malah bawa jajanan tambahan',
+  'sempat salah masuk gang pas cari warung jajanan baru, untung ketemu juga',
+  'nyobain bikin resep camilan/minuman yang lewat di FYP tapi hasilnya biasa aja',
+  'ketiduran siang sambil meluk guling padahal niatnya mau beresin catatan',
+  'bantuin beresin dapur/rumah sebentar siang tadi, lumayan bikin capek dikit',
+  'niat beresin kamar dari pagi, akhirnya baru mulai pas siang karena keburu rebahan',
+  'habis jemur/beresin baju sendiri terus langsung rebahan lagi gara-gara cuaca agak panas',
+  'siang ini rumah agak sepi jadi enak banget nyetel lagu agak keras sambil beres-beres',
+  'habis mampir toko barang lucu dan pulang bawa gantungan kunci gemas',
+  'ngobrol sama adek yang terlalu serius sama targetnya jadi sempat dihibur pelan-pelan',
+  'nyobain seduh milk tea sendiri siang ini biar nggak jajan manis di luar terus',
+] as const;
+
+const WEEKEND_MALAM_EVENTS = [
+  'lagi maraton nonton film/series ringan sambil ngemil santai di kamar',
+  'keterusan scroll video lucu terus ketawa sendiri di kasur',
+  'lagi dengerin playlist nostalgia pelan-pelan biar suasana makin adem',
+  'iseng bongkar laci meja ketemu foto/stiker lama yang udah lama lupa disimpan',
+  'WiFi sempat putus sebentar malam ini jadi akhirnya lanjut baca santai',
+  'iseng nyari rekomendasi lagu baru buat nemenin rebahan malam',
+  'lagi iseng nyobain filter foto/wallpaper lucu di HP buat koleksi sendiri',
+  'sempat bingung mau nonton apa selama 20 menit, ujungnya malah nggak jadi nonton',
+  'cuaca habis hujan bikin kamar adem banget, paling enak cuma selimutan',
+  'makan malam agak telat tadi gara-gara kelamaan santai di kamar',
+  'iseng masak camilan simpel malam-malam dan untung rasanya lumayan berhasil',
+  'lagi iseng buka-buka chat lama sambil rebahan dan senyum sendiri',
+  'suara jangkrik/hujan tipis di luar bikin suasananya tenang banget malam ini',
+  'habis minum air hangat sambil ngurangin lihat layar biar mata nggak terlalu pegal',
+  'nyobain seduh teh varian baru yang kemarin dibeli, aromanya bikin tenang banget',
+  'habis beresin koleksi boneka di ujung kasur biar nggak desak-desakan pas tidur',
+  'sempat ngobrol santai sebentar sama adek di ruang tengah sebelum balik ke kamar',
+  'lagi milih-milih baju/tas buat persiapan awal minggu nanti biar pagi nggak buru-buru',
+] as const;
+
+const SPONTANEOUS_OUTING_SCENARIOS: readonly OutingScenario[] = [
+  {
+    outingActivity: 'lagi keluar sebentar, tiba-tiba diajak temen jajan seblak/es krim',
+    postOutingActivity: 'baru pulang abis diajak jajan bareng temen, lagi bersih-bersih & rebahan santai',
+    eventText: 'tiba-tiba diajak temen jajan sore padahal niatnya langsung santai di rumah',
+  },
+  {
+    outingActivity: 'lagi di luar bentar nemenin temen nyari kado/ATK dadakan',
+    postOutingActivity: 'baru sampe rumah abis nemenin temen belanja dadakan, lumayan pegal tapi seru',
+    eventText: 'mendadak dimintain tolong nemenin temen nyari kado/ATK di luar',
+  },
+  {
+    outingActivity: 'lagi keluar sebentar nongkrong santai bareng temen',
+    postOutingActivity: 'baru pulang abis main bentar bareng temen, lagi ganti baju & istirahat',
+    eventText: 'tiba-tiba diajak main sebentar sama temen padahal awalnya mau mager di rumah',
+  },
+  {
+    outingActivity: 'lagi jalan sebentar ke minimarket/warung dekat rumah sekalian beli jajan',
+    postOutingActivity: 'baru balik dari minimarket dekat rumah, lagi ngemil santai di kamar',
+    eventText: 'tadi tiba-tiba disuruh ke minimarket, sekalian mampir beli camilan kecil',
+  },
+  {
+    outingActivity: 'lagi nunggu reda sebentar di luar gara-gara gerimis dadakan abis main sama temen',
+    postOutingActivity: 'baru sampe rumah abis kejebak gerimis, langsung mandi & nyeduh minuman hangat',
+    eventText: 'tadinya cuma keluar sebentar sama temen, eh malah sempat neduh gara-gara gerimis',
+  },
+  {
+    outingActivity: 'lagi keluar sebentar diajak temen beli minuman manis dekat rumah',
+    postOutingActivity: 'baru pulang abis beli minuman bareng temen, sekarang lanjut santai di kamar',
+    eventText: 'tiba-tiba diajak temen nyari minuman manis sore ini, sekalian jalan cari angin',
+  },
+  {
+    outingActivity: 'lagi di luar bentar nemenin temen mampir toko buku/alat tulis',
+    postOutingActivity: 'baru balik dari toko buku, untung nggak kalap beli stiker lucu kebanyakan',
+    eventText: 'dadakan nemenin temen ke toko buku dekat sini sambil lihat-lihat stiker sebentar',
+  },
+  {
+    outingActivity: 'lagi keluar cari makan malam santai di sekitar sini bareng temen',
+    postOutingActivity: 'baru sampe rumah abis makan bareng temen, perut kenyang banget sekarang',
+    eventText: 'tadi tiba-tiba diajak temen cari makan di luar biar nggak masak sendiri',
+  },
+];
 
 const URGENT_OR_TECHNICAL_PATTERN =
   /```|\b(?:capek|cape|lelah|sedih|nangis|galau|stres|stress|panik|cemas|depresi|curhat|serius|masalah|sakit|pusing|mual|demam|sesak|pingsan|kecelakaan|ambulans|ambulance|911|119|bunuh\s+diri|suicide|self[\s-]*harm|overdose|igd|rumah\s+sakit|darurat|urgent|emergency|tolong|bantuin|help|error|bug|crash|debug|coding|ngoding|code|kode|script|server|deploy|docker|nginx|ssh|database|sqlite|sql|git|compile|typecheck|regex|query|math|rumus|matematika|endpoint)\b|\b(?:api\s+key|rest\s+api|http\s+\d{3}|error\s+\d{3})\b|\b(?:server|bot)\s+down\b/i;
@@ -97,13 +224,80 @@ function getWibDate(now: number): Date {
   return new Date(now + WIB_OFFSET_MS);
 }
 
-function pickDailyEvent(dateKey: string, isWeekend: boolean): string {
-  const pool = isWeekend ? WEEKEND_EVENTS : WEEKDAY_EVENTS;
-  let hash = 0;
-  for (let index = 0; index < dateKey.length; index += 1) {
-    hash = (hash * 31 + dateKey.charCodeAt(index)) >>> 0;
+function hashSeed(input: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619) >>> 0;
   }
-  return pool[hash % pool.length];
+  return hash >>> 0;
+}
+
+function getPreviousDateKey(dateKey: string): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const prev = new Date(Date.UTC(y, m - 1, d - 1));
+  const year = prev.getUTCFullYear();
+  const month = String(prev.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(prev.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function isFreeDayDateKey(dateKey: string): boolean {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return isFreeDayWib(new Date(Date.UTC(y, m - 1, d)));
+}
+
+function resolveEventSlot(wib: Date, dateKey: string): {
+  eventDateKey: string;
+  eventSlot: EventSlot;
+} {
+  const hour = wib.getUTCHours();
+  if (hour >= 6 && hour < 18) {
+    return { eventDateKey: dateKey, eventSlot: 'siang' };
+  }
+  // Early-morning chats (00:00–05:59 WIB) stay on the previous night's malam slot.
+  const eventDateKey = hour < 6 ? getPreviousDateKey(dateKey) : dateKey;
+  return { eventDateKey, eventSlot: 'malam' };
+}
+
+function getEventPool(isWeekend: boolean, slot: EventSlot): readonly string[] {
+  if (isWeekend) {
+    return slot === 'siang' ? WEEKEND_SIANG_EVENTS : WEEKEND_MALAM_EVENTS;
+  }
+  return slot === 'siang' ? WEEKDAY_SIANG_EVENTS : WEEKDAY_MALAM_EVENTS;
+}
+
+function pickSpontaneousOuting(eventDateKey: string): OutingScenario | null {
+  if (hashSeed(`${eventDateKey}:outing`) % SPONTANEOUS_OUTING_MOD !== 0) {
+    return null;
+  }
+  const index =
+    hashSeed(`${eventDateKey}:outing:pick`) % SPONTANEOUS_OUTING_SCENARIOS.length;
+  return SPONTANEOUS_OUTING_SCENARIOS[index];
+}
+
+function pickSlotEvent(
+  eventDateKey: string,
+  isWeekend: boolean,
+  slot: EventSlot
+): string {
+  if (hashSeed(`${eventDateKey}:${slot}:plain`) % PLAIN_SLOT_MOD === 0) {
+    return '';
+  }
+
+  const pool = getEventPool(isWeekend, slot);
+  let index = hashSeed(`${eventDateKey}:${slot}:event`) % pool.length;
+  const prevDateKey = getPreviousDateKey(eventDateKey);
+  if (
+    isFreeDayDateKey(prevDateKey) === isWeekend &&
+    hashSeed(`${prevDateKey}:${slot}:plain`) % PLAIN_SLOT_MOD !== 0
+  ) {
+    const prevIndex = hashSeed(`${prevDateKey}:${slot}:event`) % pool.length;
+    if (index === prevIndex) {
+      index = (index + 1) % pool.length;
+    }
+  }
+  return pool[index];
 }
 
 function getSleepStateFile(): string {
@@ -318,6 +512,8 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
   const dayName = DAY_NAMES_ID[day] ?? '';
   const timeWib = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} WIB`;
   const schedule = getCurrentSchedule(now);
+  const { eventDateKey, eventSlot } = resolveEventSlot(wib, dateKey);
+  const eventIsWeekend = isFreeDayDateKey(eventDateKey);
 
   let dayPhase: DayPhase = 'santai';
   let activity = 'lagi santai di rumah sambil minum teh';
@@ -332,7 +528,7 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
     } else if (timeFloat < 16) {
       dayPhase = 'transisi';
       activity =
-        'lagi di luar sebentar belanja stok teh/kebutuhan atau main sama adik';
+        'lagi di luar sebentar belanja stok teh/kebutuhan atau main sama adek';
     } else if (timeFloat < 22) {
       dayPhase = 'santai';
       activity =
@@ -368,6 +564,30 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
       'udah di kasur, minum teh chamomile, mulai ngantuk tapi masih mau nemenin chat';
   }
 
+  let isSpontaneousOuting = false;
+  let dailyEvent = '';
+  if (schedule !== 'sleep') {
+    const outing = pickSpontaneousOuting(dateKey);
+    const inActiveOutingWindow =
+      outing !== null &&
+      schedule === 'free' &&
+      (isWeekend ? hour >= 13 && hour < 20 : hour >= 17 && hour < 20);
+    const inPostOutingWindow =
+      outing !== null && schedule === 'free' && hour >= 20 && hour < 22;
+
+    if (inActiveOutingWindow && outing) {
+      isSpontaneousOuting = true;
+      dayPhase = 'transisi';
+      activity = outing.outingActivity;
+      dailyEvent = outing.eventText;
+    } else if (inPostOutingWindow && outing) {
+      activity = outing.postOutingActivity;
+      dailyEvent = outing.eventText;
+    } else {
+      dailyEvent = pickSlotEvent(eventDateKey, eventIsWeekend, eventSlot);
+    }
+  }
+
   return {
     dateKey,
     timeWib,
@@ -375,8 +595,10 @@ export function getPartnerDayContext(now = Date.now()): PartnerDayContext {
     isWeekend,
     schedule,
     dayPhase,
+    eventSlot,
+    isSpontaneousOuting,
     activity,
-    dailyEvent: pickDailyEvent(dateKey, isWeekend),
+    dailyEvent,
   };
 }
 
@@ -427,9 +649,17 @@ export function buildSchedulePrompt(context: PartnerDayContext): string {
   const lines = [
     `[Hari Masha — ${context.dayName}, ${context.timeWib}]`,
     `- Status: ${context.dayPhase} (${context.activity}).`,
-    `- Kejadian hari ini: ${context.dailyEvent}.`,
-    '- Sebutkan aktivitas/kejadian hari ini cuma kalau pas atau ditanya. Jangan bilang "sesuai jadwalku".',
   ];
+
+  if (context.dailyEvent) {
+    const label =
+      context.eventSlot === 'siang' ? 'Kejadian siang ini' : 'Kejadian malam ini';
+    lines.push(`- ${label}: ${context.dailyEvent}.`);
+  }
+
+  lines.push(
+    '- Sebutkan aktivitas/kejadian hari ini cuma kalau pas atau ditanya. Jangan bilang "sesuai jadwalku".'
+  );
 
   if (context.schedule === 'busy') {
     lines.push(
