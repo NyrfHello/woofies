@@ -6,6 +6,8 @@ export interface WaConfig {
   authDir: string;
   readReceipts: boolean;
   presenceSync: boolean;
+  stickersEnabled: boolean;
+  stickersDir: string;
 }
 
 export interface ReadWaConfigOptions {
@@ -84,6 +86,10 @@ export function readWaConfig(
   const authDir = rawAuthDir
     ? path.resolve(process.cwd(), rawAuthDir)
     : path.resolve(process.cwd(), 'data', 'wa-auth');
+  const rawStickersDir = env.WA_STICKERS_DIR?.trim() ?? '';
+  const stickersDir = rawStickersDir
+    ? path.resolve(process.cwd(), rawStickersDir)
+    : path.resolve(process.cwd(), 'data', 'stickers');
 
   return {
     creatorPhone,
@@ -91,5 +97,7 @@ export function readWaConfig(
     authDir,
     readReceipts: parseBoolean(env.WA_READ_RECEIPTS, true),
     presenceSync: parseBoolean(env.WA_PRESENCE_SYNC, true),
+    stickersEnabled: parseBoolean(env.WA_STICKERS_ENABLED, true),
+    stickersDir,
   };
 }
