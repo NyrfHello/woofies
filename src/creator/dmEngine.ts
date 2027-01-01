@@ -14,7 +14,14 @@ import {
   isCreatorMemoryEnabled,
   saveCreatorMemoryTurn,
 } from '../ai/creatorChat.js';
-import { buildMoodPrompt, getCurrentMood } from '../ai/mood.js';
+import { buildMoodPrompt, getCurrentMood, type MoodId } from '../ai/mood.js';
+import {
+  getStickerDelayMs,
+  noteTextReplySent,
+  pickMoodSticker,
+  recordStickerSent,
+  resetStickerState,
+} from '../wa/stickers.js';
 import {
   buildSchedulePrompt,
   getPartnerDayContext,
@@ -532,6 +539,21 @@ async function waitUntilCreatorQuiet(): Promise<void> {
   }
 }
 
+async function waitForStickerDelay(
+  delayMs: number,
+  version: number
+): Promise<boolean> {
+  const deadline = Date.now() + delayMs;
+  while (true) {
+    if (stopped || creatorMessageVersion !== version || creatorQuietRemainingMs() > 0) {
+      return false;
+    }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return true;
+    await wait(Math.min(remaining + 25, 250));
+  }
+}
+
 async function waitForCreatorQuietDelay(
   delayMs: number,
   version: number
@@ -804,6 +826,7 @@ export function stopCreatorDmEngine(): void {
   creatorScheduleReadyAt = 0;
   lastPlainAckAction = null;
   plainAckStreak = 0;
+  resetStickerState();
   if (creatorFlushTimer) {
     clearTimeout(creatorFlushTimer);
     creatorFlushTimer = null;
@@ -991,6 +1014,7 @@ async function flushCreatorBurst(): Promise<void> {
         let lastSentId: string | undefined;
         let lastSendStartedAt = 0;
         let aborted = false;
+        let stickerMood: MoodId | null = null;
         try {
           const timeNote = buildCreatorTimeNote(batch[0].lastCreatorMessageAt);
           const missedSleepNote = batch.some((item) => item.missedWhileSleeping)
@@ -1122,6 +1146,9 @@ async function flushCreatorBurst(): Promise<void> {
             recordAiReply();
           }
           if (aborted) continue;
+          if (storedAssistantText) {
+            stickerMood = mood;
+          }
         } catch (error) {
           recordAiFailure();
           const safeError =
@@ -1138,6 +1165,53 @@ async function flushCreatorBurst(): Promise<void> {
           }
         } finally {
           releaseAiRequest();
+        }
+
+        let stickerSentThisTurn = false;
+        if (
+          stickerMood &&
+          !stopped &&
+          creatorMessageVersion === version &&
+          !isUrgent &&
+          config.wa.stickersEnabled &&
+          adapter.sendSticker &&
+          adapter.isConnected?.() !== false
+        ) {
+          const picked = pickMoodSticker(stickerMood, {
+            stickersDir: config.wa.stickersDir,
+          });
+          if (picked) {
+            const stickerDelayOk = await waitForStickerDelay(
+              getStickerDelayMs(),
+              version
+            );
+            if (
+              stickerDelayOk &&
+              !stopped &&
+              creatorMessageVersion === version &&
+              adapter.isConnected?.() !== false
+            ) {
+              try {
+                await adapter.sendSticker({
+                  buffer: picked.buffer,
+                  isAnimated: picked.isAnimated,
+                });
+                if (!stopped) {
+                  recordStickerSent(stickerMood, picked.filePath);
+                  lastCreatorBotReplyAt = Date.now();
+                  stickerSentThisTurn = true;
+                }
+                logger.info(
+                  `Sent creator sticker (${stickerMood}, ${picked.buffer.length}B)`
+                );
+              } catch {
+                logger.error('Could not send creator DM sticker');
+              }
+            }
+          }
+        }
+        if (stickerMood && !stickerSentThisTurn && !stopped) {
+          noteTextReplySent();
         }
       } finally {
         if (sessionOpened) {
