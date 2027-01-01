@@ -299,6 +299,31 @@ async function sendFormattedTextTo(jid: string, text: string): Promise<string | 
   return undefined;
 }
 
+async function sendStickerTo(
+  jid: string,
+  sticker: { buffer: Buffer; isAnimated: boolean }
+): Promise<string | undefined> {
+  if (!activeSock || !connected) {
+    throw new Error('WhatsApp socket is not connected');
+  }
+  const expiration = resolver?.getEphemeralExpiration() ?? 0;
+  const options = expiration > 0 ? { ephemeralExpiration: expiration } : undefined;
+  const sent = await activeSock.sendMessage(
+    jid,
+    { sticker: sticker.buffer, isAnimated: sticker.isAnimated },
+    options
+  );
+  const sentId = sent?.key?.id;
+  if (sentId) {
+    sentMessageIds.add(sentId);
+    if (sent?.message) {
+      outboundMessages.set(sentId, sent.message);
+    }
+    return sentId;
+  }
+  return undefined;
+}
+
 async function safeReadKeys(keys: WAMessageKey[]): Promise<void> {
   if (!config.wa.readReceipts || !activeSock || !connected || keys.length === 0) {
     return;
@@ -390,6 +415,17 @@ function createWaCreatorDmAdapter(): CreatorDmAdapter<WAMessage> {
       if (!resolver) throw new Error('WhatsApp identity resolver unavailable');
       return sendFormattedTextTo(resolver.getPreferredSendJid(), text);
     },
+    ...(config.wa.stickersEnabled
+      ? {
+          async sendSticker(sticker: {
+            buffer: Buffer;
+            isAnimated: boolean;
+          }): Promise<string | undefined> {
+            if (!resolver) throw new Error('WhatsApp identity resolver unavailable');
+            return sendStickerTo(resolver.getPreferredSendJid(), sticker);
+          },
+        }
+      : {}),
     async sendTyping(): Promise<void> {
       if (!resolver) return;
       await safeSendPresenceUpdate('composing', resolver.getPreferredSendJid());
