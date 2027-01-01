@@ -34,6 +34,10 @@ export interface CreatorDmAdapter<TMessageRef> {
   conversationKey: string;
   rateLimitKey: string;
   sendText(text: string): Promise<string | void>;
+  sendSticker?(sticker: {
+    buffer: Buffer;
+    isAnimated: boolean;
+  }): Promise<string | void>;
   sendTyping(): Promise<void>;
   sendTypingPaused?(): Promise<void>;
   isConnected?(): boolean;
