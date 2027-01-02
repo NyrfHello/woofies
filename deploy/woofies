@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-HOST="${WOOFIES_HOST:-root@100.70.227.99}"
+HOST="${WOOFIES_HOST:-root@100.123.166.43}"
 REPO="${WOOFIES_REPO:-$HOME/Projects/woofies}"
 LOG="${WOOFIES_LOG:-/var/log/woofies.log}"
 
